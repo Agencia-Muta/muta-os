@@ -22,7 +22,7 @@
     {
       "name": "branding-muta",
       "source": "./plugins/branding-muta",
-      "description": "Proceso de branding: informe de investigacion de mercado de la categoria en la que juega un cliente o prospecto."
+      "description": "Proceso de branding: informe de investigacion de mercado de la categoria en la que juega un cliente o prospecto, y manual de tono y voz de la marca desde su material."
     },
     {
       "name": "claude-os",
