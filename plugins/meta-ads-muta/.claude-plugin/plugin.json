@@ -1,7 +1,7 @@
 {
   "name": "meta-ads-muta",
-  "version": "1.2.2",
-  "description": "Analisis tecnico multinivel de campanas de Meta Ads (ROAS, CPL, CPM, fatiga, embudo).",
+  "version": "1.3.0",
+  "description": "Analisis tecnico multinivel de campanas de Meta Ads (ROAS, CPL, CPM, fatiga, embudo) y analisis semanal con guarderia, capilla y poda.",
   "author": {
     "name": "Matias Cardoselli"
   }

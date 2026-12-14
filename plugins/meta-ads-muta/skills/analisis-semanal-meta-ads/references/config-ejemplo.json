@@ -1,0 +1,45 @@
+{
+ "cliente": "Marca Demo",
+ "plataforma": "meta",
+ "modo": "ecommerce",
+ "cuentas": {
+  "meta": "1234567890",
+  "ga4": "123456789",
+  "ga4_moneda": null
+ },
+ "fecha_analisis": null,
+ "roas_piso": null,
+ "cpa_objetivo": {
+  "frio": null,
+  "tibio": null,
+  "caliente": null
+ },
+ "ticket_promedio": null,
+ "corrida_anterior": null,
+ "resultado": null,
+ "ga4_evento": null,
+ "moneda": null,
+ "tipo_cambio_usd": null,
+ "ultimo_cambio_presupuesto": {},
+ "contexto": [
+  "Lo que pasó en la cuenta y no está en los números: promos, faltantes de stock, cambios hechos la semana pasada."
+ ],
+ "_ayuda": {
+  "modo": "ecommerce (compras y ROAS) o leads (clientes potenciales o conversaciones). En leads hay que completar resultado y ga4_evento.",
+  "cuentas.meta": "ID numérico de la cuenta publicitaria de Meta, sin \"act_\" (sale de ads_get_ad_accounts del conector de Meta).",
+  "cuentas.ga4": "ID numérico de la propiedad de GA4 (sale de get_account_summaries del conector de Google Analytics). Sin propiedad, el cruce con GA4 se saltea y el resumen lo dice.",
+  "resultado": "Solo en leads: el campo del conector de Meta que cuenta el resultado (por ejemplo \"lead\" o \"results\"). Se valida con ads_get_field_context antes de usarlo.",
+  "ga4_evento": "Solo en leads: nombre del evento clave de lead en GA4 (por ejemplo \"generate_lead\"). En e-commerce se usan transactions y purchaseRevenue.",
+  "objetivos": "Opcional. Por defecto OUTCOME_SALES en ecommerce y OUTCOME_LEADS + OUTCOME_ENGAGEMENT en leads.",
+  "fecha_analisis": "null = hoy (hora argentina). La semana 4 es ayer y los 6 días anteriores.",
+  "roas_piso": "Poné el ROAS de equilibrio del cliente (el que muestra Meta), como número o por segmento ({ \"frio\": 3, \"caliente\": 5 }); null si no lo tenés. Sin él, en e-commerce se usa el piso general de la agencia (3) y el informe avisa que no es el del cliente. En leads no aplica.",
+  "cpa_objetivo": "Poné el CPA objetivo del cliente por segmento o null. CPA (costo por compra o por resultado) objetivo del cliente, por segmento o un solo número. Si está, manda sobre el ROAS. En leads es la vara absoluta: sin él, los conjuntos se tratan con cuidado (un cambio por vez) y no se propone escalar.",
+  "ticket_promedio": "Opcional. Ticket de referencia para pasar el ROAS de equilibrio a CPA cuando un segmento no tuvo ventas en 30 días.",
+  "corrida_anterior": "Carpeta de la corrida anterior de este cliente (o su metricas.json), para pasar capilla a poda y no repetir notas de estructura. null si es la primera.",
+  "conjuntos": "Lo completa armar.js la primera vez con una propuesta; se revisa y se confirma con conjuntos_confirmados: true.",
+  "moneda": "Solo si el conector no informa la moneda de la cuenta (sale de la unidad de amount_spent). ARS, USD, etc.",
+  "cuentas.ga4_moneda": "Moneda de la propiedad de GA4 si la respuesta del reporte no la trae (metadata.currency_code). Si GA4 y Meta están en monedas distintas, o no se sabe, no se calcula ningún ROAS cruzado: el cruce va solo por cantidad de compras.",
+  "tipo_cambio_usd": "Unidades de moneda local por dólar, del día (con USD no hace falta). Sirve para el rango de anuncios activos por conjunto del manual. No se guarda en fichas: se consulta cada vez.",
+  "ultimo_cambio_presupuesto": "Fecha del último cambio de presupuesto de cada conjunto, por ejemplo { \"Frío | Amplio\": \"2026-11-20\" }. Entre cambios, 7 días (5 si es urgente)."
+ }
+}

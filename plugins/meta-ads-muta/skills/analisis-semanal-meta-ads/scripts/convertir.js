@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+/*
+ * Pasa las respuestas del conector de Meta (conector/*.json, guardadas tal cual) al formato de tablas de crudo/
+ * que lee armar.js, y escribe además crudo/conjuntos-info.json (objetivo de optimización y estado de aprendizaje
+ * de cada conjunto).
+ *
+ *   node convertir.js <carpeta-del-analisis>
+ *
+ * Está armado en dos capas: LECTORES (una por fuente, devuelve filas normalizadas) y ESCRITORES (filas normalizadas
+ * a crudo/). Para sumar otra fuente (por ejemplo la exportación del Administrador) se escribe otro lector que
+ * devuelva las mismas filas; los escritores no cambian.
+ */
+const fs = require('fs'), path = require('path');
+const { leerConector, leerGA4, fechaGA, numC, compras, tieneCompra, dinero } = require('./comun');
+const dir = path.resolve(process.argv[2] || '.');
+const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+const Q = JSON.parse(fs.readFileSync(path.join(dir, 'consultas.json'), 'utf8'));
+const modo = cfg.modo || 'ecommerce';
+const carpetaFuente = path.join(dir, 'conector'), carpetaCrudo = path.join(dir, 'crudo');
+fs.mkdirSync(carpetaCrudo, { recursive: true });
+
+// ---------- lector: conector oficial de Meta ----------
+// Fila normalizada: { fecha, id, nombre, set_id, set, camp_id, camp, objetivo, goal, aprendizaje, segmento, m: [métricas en el orden de armar.js], reach, freq }
+const LECTORES = {
+  conector(archivo) {
+    return leerConector(path.join(carpetaFuente, archivo)).map(e => {
+      const spend = numC(e.amount_spent);
+      const c = compras(e);
+      const m = modo === 'leads'
+        ? [spend, numC(e.impressions), numC(e.link_click), numC(e.outbound_clicks), numC(e[cfg.resultado])]
+        : [spend, numC(e.impressions), numC(e.link_click), numC(e.outbound_clicks), numC(e.omni_add_to_cart), numC(e.omni_initiated_checkout), c.pur, c.val];
+      const esAd = e.adset_id != null;
+      const L = e.learning_stage_info;
+      return {
+        fecha: e.date_start || null, id: e.id, nombre: e.name,
+        set_id: esAd ? e.adset_id : e.id, set: esAd ? e.adset_name : e.name,
+        camp_id: e.campaign_id ?? null, camp: e.campaign_name ?? null, objetivo: e.objective ?? null, goal: e.optimization_goal ?? null,
+        aprendizaje: L ? { status: L.status ?? null, conversiones: L.conversions ?? null } : null,
+        efectivo: e.effective_status ?? null, creativo: e.creative_id ?? null,
+        segmento: e.user_segment_key ?? null, m, reach: numC(e.reach), freq: numC(e.frequency),
+        moneda: e.amount_spent && typeof e.amount_spent === 'object' ? (e.amount_spent.unit || null) : null,
+        presu_dia: dinero(e.daily_budget, 'daily_budget'), presu_vit: dinero(e.lifetime_budget, 'lifetime_budget'),
+        tiene_resultado: modo === 'leads' ? e[cfg.resultado] !== undefined : tieneCompra(e), campos: Object.keys(e)
+      };
+    });
+  }
+};
+const leer = archivo => LECTORES.conector(archivo);
+
+// ---------- escritores ----------
+const g = (archivo, x) => fs.writeFileSync(path.join(carpetaCrudo, archivo), JSON.stringify(x));
+const faltan = Q.consultas.map(c => c.archivo).filter(f => !fs.existsSync(path.join(carpetaFuente, f)));
+if (faltan.length) { console.error('Faltan respuestas del conector en conector/: ' + faltan.join(', ')); process.exit(1); }
+
+const campanas = leer('campanas.json');
+const objDe = {}, presuCamp = {}; campanas.forEach(c => { objDe[c.id] = c.objetivo; presuCamp[c.id] = { dia: c.presu_dia?.monto ?? null, vit: c.presu_vit?.monto ?? null }; });
+const obj = r => r.objetivo ?? objDe[r.camp_id] ?? null;
+const n = {};
+// La clave de un conjunto es su ID: cada fila lleva al final { s: id del conjunto }. Los crudos viejos no la traen.
+const conId = (r, fila) => [...fila, { s: r.set_id }];
+
+const diario = leer('conjuntos-diario.json');
+const adsD = leer('anuncios-diario.json');
+// El conector no devolvió nada, o devolvió todo en cero: puede ser una cuenta sin acceso. Se frena antes de armar un informe vacío.
+const gastoDe = rs => rs.reduce((t, r) => t + r.m[0], 0);
+const sinDatos = !diario.length || !(gastoDe(diario) > 0) || !adsD.length || !(gastoDe(adsD) > 0);
+if (sinDatos) { console.error(`El conector no devolvió datos de esta cuenta (conjuntos-diario: ${diario.length} filas, gasto ${gastoDe(diario)}; anuncios-diario: ${adsD.length} filas, gasto ${gastoDe(adsD)}): puede no tener acceso. Pedí la exportación del Administrador de anuncios.`); process.exit(1); }
+const avisosDatos = [];
+const todas = [...diario, ...adsD];
+if (modo === 'leads') {
+  const campos = [...new Set(todas.flatMap(r => r.campos))].sort();
+  if (!todas.some(r => r.tiene_resultado)) { console.error(`config.resultado ("${cfg.resultado}") no aparece en ninguna fila de las respuestas del conector. Campos que sí vinieron: ${campos.join(', ')}. Corregir config.resultado (validarlo con ads_get_field_context) y volver a pedir las consultas.`); process.exit(1); }
+  if (!(todas.reduce((t, r) => t + r.m[4], 0) > 0)) { console.error(`Todos los resultados ("${cfg.resultado}") dan 0 con gasto ${gastoDe(diario)}: probablemente el campo está mal nombrado. Campos que sí vinieron: ${campos.join(', ')}.`); process.exit(1); }
+} else {
+  const campos = [...new Set(todas.flatMap(r => r.campos))].sort();
+  if (!todas.some(r => r.tiene_resultado)) avisosDatos.push(`El conector no trajo ninguna acción de compra (omni_purchase, purchase ni fb_pixel_purchase) en una cuenta con gasto ${gastoDe(diario)}. Si la cuenta vende, el campo está mal o el pixel no registra: no tomar las podas como reales. Campos que vinieron: ${campos.join(', ')}.`);
+  else if (!(todas.reduce((t, r) => t + r.m[6], 0) > 0)) avisosDatos.push(`Cero compras en 30 días con gasto ${gastoDe(diario)}: puede ser real o un problema del pixel o del campo. Revisar antes de podar.`);
+}
+const monedas = {}; todas.forEach(r => { if (r.moneda) monedas[r.moneda] = (monedas[r.moneda] || 0) + 1; });
+const moneda = Object.entries(monedas).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+if (Object.keys(monedas).length > 1) avisosDatos.push(`El conector devolvió importes en más de una moneda (${Object.keys(monedas).join(', ')}): se usa ${moneda}.`);
+if (cfg.moneda && moneda && cfg.moneda.toUpperCase() !== moneda.toUpperCase()) avisosDatos.push(`config.moneda dice ${cfg.moneda} pero el conector informa ${moneda}: se usa la del conector.`);
+g('cuenta-info.json', { cuenta: String(cfg.cuentas?.meta || '').replace(/^act_/, ''), moneda, avisos: avisosDatos });
+
+g('conjuntos-diario.json', diario.map(r => conId(r, [r.fecha, obj(r), r.camp, r.set, ...r.m])));
+n.conjuntos_dia = diario.length;
+
+// Información por conjunto: se toma la última fila del período (el estado de aprendizaje y el presupuesto de hoy).
+const info = {};
+diario.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).forEach(r => {
+  const pc = presuCamp[r.camp_id] || {};
+  info[r.set_id] = { id: r.set_id, nombre: r.set, campana_id: r.camp_id, campana: r.camp, objetivo: obj(r), optimization_goal: r.goal, aprendizaje_status: r.aprendizaje?.status ?? null, aprendizaje_conversiones: r.aprendizaje?.conversiones ?? null, estado: r.efectivo, ultimo_dia: r.fecha,
+    presupuesto_conjunto_dia: r.presu_dia?.monto ?? null, presupuesto_conjunto_vitalicio: r.presu_vit?.monto ?? null, presupuesto_campana_dia: pc.dia ?? null, presupuesto_campana_vitalicio: pc.vit ?? null };
+});
+g('conjuntos-info.json', Object.values(info));
+n.sin_goal = Object.values(info).filter(i => !i.optimization_goal).length;
+
+['ult30', 'prev30', 'S4', 'S3'].forEach(w => g(`alcance-${w}.json`, leer(`alcance-${w}.json`).map(r => conId(r, [info[r.id]?.objetivo ?? obj(r), r.nombre, r.m[0], r.reach, r.freq]))));
+const ac = leer('alcance-cuenta.json')[0];
+g('alcance-cuenta.json', ac ? [['cuenta', ac.m[0], ac.reach, ac.freq]] : []);
+n.anuncios_dia = adsD.length;
+g('anuncios-diario.json', adsD.map(r => [r.fecha, obj(r), r.set, r.id, r.nombre, ...r.m, { s: r.set_id }]));
+// La imagen sale de ads_get_creatives (thumbnail_url, guardado en conector/creativos-t*.json): creative_id del anuncio -> thumbnail_url.
+// Sin esas respuestas el informe sale sin miniaturas (no rompe).
+const thumbs = {};
+fs.readdirSync(carpetaFuente).filter(f => /^creativos-t\d+\.json$/.test(f)).forEach(f => {
+  let j = JSON.parse(fs.readFileSync(path.join(carpetaFuente, f), 'utf8'));
+  if (!Array.isArray(j)) j = j.creatives ?? j.ad_creatives ?? j.data ?? [];
+  if (typeof j === 'string') j = JSON.parse(j);
+  (Array.isArray(j) ? j : []).forEach(c => { if (c?.id && c.thumbnail_url) thumbs[String(c.id)] = c.thumbnail_url; });
+});
+const adsAlc = leer('anuncios-alcance.json');
+g('anuncios-info.json', adsAlc.map(r => [obj(r), r.set, r.id, r.nombre, (r.creativo && thumbs[String(r.creativo)]) || null, r.m[0], r.reach, r.freq, { s: r.set_id }]));
+n.con_miniatura = adsAlc.filter(r => r.creativo && thumbs[String(r.creativo)]).length;
+['ult30', 'S4'].forEach(w => g(`segmentos-${w}.json`, leer(`segmentos-${w}.json`).map(r => [info[r.id]?.objetivo ?? obj(r), r.nombre, r.segmento || 'unknown', ...r.m, r.reach, r.freq, { s: r.id }])));
+g('anuncios-segmentos-ult30.json', leer('anuncios-segmentos-ult30.json').map(r => [obj(r), r.set, r.id, r.segmento || 'unknown', r.m[0], { s: r.set_id }]));
+
+// GA4: respuestas de run_report guardadas tal cual en conector/ga4-*.json. Salen filas planas a crudo/.
+if (Q.ga4) {
+  const faltaGA = Q.ga4.reportes.map(r => r.archivo).filter(f => !fs.existsSync(path.join(carpetaFuente, f)));
+  if (faltaGA.length) { console.error('Faltan respuestas de GA4 en conector/: ' + faltaGA.join(', ') + ' (o sacar config.cuentas.ga4 y volver a correr consultas.js para saltear el cruce)'); process.exit(1); }
+  const [mO, mV] = modo === 'leads' ? [`keyEvents:${Q.ga4.evento}`, null] : ['transactions', 'purchaseRevenue'];
+  const gaLeer = f => leerGA4(path.join(carpetaFuente, f));
+  const diarioGA = gaLeer('ga4-diario.json');
+  g('ga4-diario.json', diarioGA.map(r => [fechaGA(r.d.date), r.d.sessionSource, r.d.sessionMedium, r.m[mO] || 0, mV ? r.m[mV] || 0 : 0]));
+  const detGA = gaLeer('ga4-detalle.json');
+  g('ga4-detalle.json', detGA.map(r => [r.d.sessionSource, r.d.sessionMedium, r.d.sessionCampaignName, r.d.sessionManualAdContent, r.m[mO] || 0, mV ? r.m[mV] || 0 : 0]));
+  g('ga4-info.json', { propiedad: Q.ga4.propiedad, evento: Q.ga4.evento, modo, moneda: diarioGA.moneda || null });
+  n.ga4 = diarioGA.length;
+}
+const sinSeg = leer('segmentos-ult30.json').every(r => !r.segmento);
+console.log(`OK crudo/ desde conector/ · ${n.conjuntos_dia} filas conjunto-día · ${n.anuncios_dia} filas anuncio-día · ${Object.keys(info).length} conjuntos`);
+console.log(`Miniaturas: ${n.con_miniatura}/${adsAlc.length} anuncios con imagen` + (n.con_miniatura ? '' : ' (sin conector/creativos-t*.json el informe sale sin imágenes)') + (Q.ga4 ? ` · GA4: ${n.ga4} filas diarias` : ' · sin GA4: el cruce se saltea'));
+if (n.sin_goal) console.log(`AVISO: ${n.sin_goal} conjunto(s) sin optimization_goal: la función se propone por el nombre, como antes.`);
+if (sinSeg) console.log('AVISO: el conector no devolvió user_segment_key: la función de los conjuntos y el rol de cada anuncio quedan sin el dato de público.');

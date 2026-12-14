@@ -1,0 +1,112 @@
+---
+name: analisis-semanal-meta-ads
+description: Análisis semanal de campañas de Meta Ads con el método de guardería, capilla y poda. Para "analizá las campañas de X", "qué apago y qué escalo", "informe semanal de Meta". Solo lectura.
+---
+
+# Análisis semanal de Meta Ads
+
+Método de Lisandro Ramos (Quiero Mis Redes), adaptado por Muta. El criterio está en `references/metodo-analisis.md` (el manual) y traducido a números en `reglas.json`. Si no coinciden, manda el manual: se corrige `reglas.json`. Antes de escribir la narrativa (paso 7), leer del manual la Parte 1 y la parte del modo de la cuenta: Parte 2 para ventas, Parte 3 para clientes potenciales.
+
+## Cuándo se usa
+
+Para el análisis semanal de una cuenta de Meta Ads, de ventas o de clientes potenciales: qué anuncios apagar, renovar, sostener o escalar, con informe y texto para la bitácora.
+
+No es para armar ni cambiar campañas: esta skill nunca modifica nada en la cuenta de Meta. Tampoco es para analizar Google Ads o TikTok.
+
+## Qué necesito antes de empezar
+
+| Insumo | Obligatorio | Si falta |
+|---|---|---|
+| Cliente y cuenta de Meta (ID numérico, sin `act_`) | sí | Pedirlo y frenar |
+| Modo: ventas (`ecommerce`) o clientes potenciales (`leads`) | sí | Preguntar: cambia la vara y las métricas |
+| Objetivo del cliente: CPA objetivo o ROAS de equilibrio | no | En ventas, usar el piso general de ROAS 3 y avisar en el informe que no es el del cliente. En clientes potenciales no hay piso: los conjuntos se tratan con cuidado (un cambio por vez) y no se propone escalar. No inventar uno |
+| Propiedad de GA4 | no | El cruce con GA4 se saltea y el resumen lo dice |
+| Evento clave de lead en GA4 | solo en `leads` con GA4 | Preguntarlo o saltear GA4 |
+| Carpeta de la corrida anterior del cliente | no | Sin ella no se pasa capilla a poda: se avisa |
+| Contexto de la semana (promos, stock, cambios) y fecha del último cambio de presupuesto por conjunto | no | Preguntar una vez; sin el dato, no se asume que pasaron 7 días |
+
+Se piden juntos, en un solo turno de preguntas.
+
+## Proceso
+
+Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) y corren con Node 18 o más. Cada número sale del código; el texto solo lo interpreta.
+
+1. **Carpeta de trabajo.** Usar la carpeta que defina quien corre la skill, con una subcarpeta por cliente y fecha de corrida (por ejemplo `<cliente>/<AAAA-MM-DD>/`), para que la próxima corrida encuentre `corrida_anterior`. Copiar `references/config-ejemplo.json` a `<carpeta>/config.json` y completarlo (la ayuda de cada campo está en `_ayuda`).
+
+2. **Llamadas a Meta.**
+   ```bash
+   node $S/consultas.js <carpeta>
+   ```
+   Calcula las ventanas, escribe `consultas.json` e imprime las llamadas a `ads_get_ad_entities` del conector de Meta Ads. Hacerlas **de a una, esperando cada respuesta, nunca en paralelo** (el conector se pisa). Antes de pedir un campo que no se usó, validarlo con `ads_get_field_context`. Solo lectura. Guardar cada respuesta tal cual en `<carpeta>/conector/<archivo>`; con `next_cursor`, repetir con el cursor y guardar `<archivo>-p2.json`, `-p3.json`. Si la respuesta quedó en un archivo del sistema: `node $S/guardar.js "<ruta>" "<carpeta>/conector/<archivo>"`.
+
+3. **Creativos (para las miniaturas).** Con `anuncios-alcance.json` ya guardado:
+   ```bash
+   node $S/miniaturas.js <carpeta> --ids
+   ```
+   Imprime los `creative_id` en tandas de 100. Por cada tanda, `ads_get_creatives` con `creative_ids` y `fields` `["id","thumbnail_url"]`, y guardar como `conector/creativos-t1.json`, `-t2.json`. Sin esto el informe sale sin imágenes.
+
+4. **GA4.** Si `consultas.js` listó reportes de GA4, correr `run_report` del conector de Google Analytics con los parámetros impresos (`ga4-diario.json` y `ga4-detalle.json`) y guardar las respuestas en `conector/`. Con `row_count` mayor a las filas devueltas, repetir con `offset` y guardar `-p2.json`. Sin propiedad, saltear.
+
+5. **Convertir y armar.**
+   ```bash
+   node $S/convertir.js <carpeta>
+   node $S/armar.js <carpeta>
+   ```
+   `convertir.js` frena si falta una respuesta o una página. `armar.js` la primera vez propone si cada conjunto es **frío, tibio o caliente** (por su objetivo de optimización, su público y su nombre) y sale con **código 3**. Mostrarle la propuesta a la persona y confirmarla: la vara de cada anuncio depende de eso. Con `"conjuntos_confirmados": true` en `config.json`, volver a correr.
+
+6. **Calcular.**
+   ```bash
+   node $S/calcular.js <carpeta>
+   ```
+   Escribe `metricas.json` y `resumen.txt`. **Leer `resumen.txt` completo antes de escribir**: trae las ventanas, la vara de cada segmento, cada conjunto y anuncio con su `{id}`, el cruce con GA4, los avisos de datos, las alertas y las preguntas de control.
+
+7. **Escribir `narrativa.json`.** Formato, acciones con campos fijos y validaciones en `references/esquema-narrativa.md`. Los IDs de conjuntos y anuncios se copian de `resumen.txt` o `metricas.json`. Las banderas `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` y `decision_manual` se ponen solo si la persona lo confirmó en el chat de esta corrida, nunca de rutina; el informe marca cada acción que las lleva. En e-commerce con GA4, el campo `tienda` es la lectura del cruce con GA4 (brecha y su tendencia). Seguir la estructura ejecutiva del manual; cada acción con su porqué y su condición. El motor propone y quien escribe decide con el contexto: si algo del cliente contradice la regla, no se aplica y se explica. Los avisos de `resumen.txt` (piso general en lugar del objetivo del cliente, GA4 salteado, sin corrida anterior) van al informe. Sin emojis en el informe. Decir costo, presupuesto, precio: nunca "la plata".
+
+8. **Miniaturas y servidor local.** Si hay imágenes que bajar:
+   ```bash
+   node $S/miniaturas.js <carpeta>
+   node $S/receptor.js <carpeta> 8768
+   ```
+   El receptor escucha solo en `127.0.0.1`: dejarlo en segundo plano. Con Claude in Chrome, abrir `http://127.0.0.1:8768/pagina/_miniaturas.html`, esperar "GUARDADO _miniaturas-nuevas.json" y correr `node $S/miniaturas.js <carpeta> --unir`. Las URLs de Meta vencen en pocos días: hacerlo el mismo día. Sin Claude in Chrome: `node $S/miniaturas.js <carpeta> --directo`.
+
+9. **Generar el informe.**
+   ```bash
+   node $S/render.js <carpeta>
+   ```
+   Si la validación encuentra errores, no genera nada y los lista: corregir `narrativa.json` y repetir (`--borrador` lo genera igual con una franja roja, solo para mirar). Sale `analisis-<cliente>-<fecha>.html`, la versión `.publicar.html` y `bitacora.txt`. Revisarlo en `http://127.0.0.1:8768/pagina/<archivo>`. **Cortar el receptor recién al terminar de revisar el informe**, porque también sirve esa página (matar solo el proceso que se lanzó).
+
+10. **Entregar.** Dar el informe y el texto de la bitácora. No escribir en la herramienta del equipo sin el OK de quien corre la skill. Los números del conector no van a un cliente sin cruzarlos antes contra el Administrador de anuncios. Nunca cambiar nada en la cuenta de Meta: las acciones son propuestas para que las ejecute una persona.
+
+## Si el conector no lee la cuenta
+
+Si el conector de Meta Ads no devuelve la cuenta, la skill no inventa datos ni usa otra fuente por su cuenta: le dice a la persona que hace falta la exportación del Administrador de anuncios y frena ahí.
+
+## Formato de salida
+
+Entregables: `analisis-<cliente>-<fecha>.html` (informe con tarjetas por anuncio, gráficos y próximos pasos) y `bitacora.txt`. En el chat:
+
+```
+## Análisis <cliente> · <fecha>
+
+**Veredicto:** una línea con cómo viene la cuenta y dónde está el problema.
+
+**Informe:** <ruta o link> · **Bitácora:** <ruta>
+
+**Para decidir:** hasta 5 acciones, cada una con tipo, a qué conjunto o anuncio, porqué y condición.
+
+**Datos a revisar:** avisos que cambian cómo leer el informe (vara con piso general, GA4 salteado, sin corrida anterior, públicos sin definir).
+```
+
+## Referencia
+
+**Estados de cada anuncio** (en este orden, detalle y números en el manual y `reglas.json`): guardería (menos de 7 días o menos de 2 CPA gastados), sin vara, sin tracción, techo alto o ganador, cazador de ballenas, fatigado, capilla (1 venta entre 2 y 3 CPA, o CPA 50% a 100% peor), poda, decidir a mano (candidato a poda con más de 40% del gasto de su conjunto), pocos datos y pausado (solo se compara, sin cambios). "Abre mercado" es una etiqueta y no salva de la poda.
+
+**Frenos del validador:** no apagar ni reemplazar un anuncio en guardería o capilla ni el único activo de un conjunto, no tocar lo pausado ni un conjunto en aprendizaje, no cambiar presupuesto más de 20% (30% en TikTok) ni antes de 7 días, no apagar sin reemplazo y un solo cambio por vez en conjuntos que llegan a la vara o sin dato (en CBO, vara, 7 días, aprendizaje y un cambio por vez se miran por campaña). Además: el `de` del presupuesto tiene que coincidir con el del conector (en CBO se cambia la campaña) o la persona lo confirma; no subir presupuesto en un conjunto que no llega a la vara; sin fecha del último cambio, la persona confirma los 7 días; `mover_presupuesto` calcula el % en origen y destino (nunca `pct`); `decision_manual` solo sobre anuncios en "decidir a mano"; `otra` no puede traer cambios ni montos; las recomendaciones de cambio van solo en acciones, no en el texto libre. Si el conector no devuelve datos o el campo de resultado de leads no existe, frena. Antes de apagar por CTR bajo, mirar la frecuencia y si el anuncio sigue vendiendo.
+
+**Códigos de salida:** `armar.js` 3 = falta confirmar las funciones de los conjuntos; `render.js` 2 = la narrativa no pasó la validación.
+
+**Pruebas.** Correrlas antes de tocar los scripts o `reglas.json`; tiene que decir "Todo OK" (incluye la prueba del validador):
+
+```bash
+node pruebas/probar.js
+```

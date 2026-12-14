@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+/*
+ * Arma datos.json a partir de las tablas de <carpeta>/crudo/ (las deja convertir.js desde el conector de Meta).
+ *
+ *   node armar.js <carpeta-del-analisis>
+ *
+ * Qué conjuntos entran al análisis lo decide el objetivo de optimización (optimization_goal) frente al resultado del
+ * modo de la cuenta; sin ese dato (crudo viejo) cae al criterio anterior por el nombre.
+ * La primera vez propone en config.json la función de cada conjunto (frío, tibio o caliente) según a
+ * quién le gasta (segmentos de Meta) y su nombre, y se frena (código 3) hasta que alguien la confirme
+ * con "conjuntos_confirmados": true. Sin esa confirmación no hay análisis: la vara de cada anuncio
+ * depende de la función de su conjunto.
+ */
+const fs = require('fs'), path = require('path');
+const { ventanas, CAMPOS, leerRespuesta, fechaMM, num, hoyAR, esPautaMeta } = require('./comun');
+const dir = path.resolve(process.argv[2] || '.');
+const cfgF = path.join(dir, 'config.json');
+const cfg = JSON.parse(fs.readFileSync(cfgF, 'utf8'));
+const Q = JSON.parse(fs.readFileSync(path.join(dir, 'consultas.json'), 'utf8'));
+const fecha = Q.fecha_analisis, { corte, W } = ventanas(fecha);
+if (cfg.fecha_analisis && cfg.fecha_analisis !== fecha) { console.error('config.fecha_analisis cambió desde que se generaron las consultas: volver a correr consultas.js y las consultas.'); process.exit(1); }
+const modo = cfg.modo || 'ecommerce';
+const OBJ = cfg.objetivos || (modo === 'leads' ? ['OUTCOME_LEADS', 'OUTCOME_ENGAGEMENT'] : ['OUTCOME_SALES']);
+const crudo = f => { const p = path.join(dir, 'crudo', f); if (!fs.existsSync(p)) return null; return leerRespuesta(p); };
+const okObj = o => o == null || OBJ.includes(o);
+const R_ = require('../reglas.json');
+const NECESARIOS = ['conjuntos-diario.json', ...['ult30', 'prev30', 'S4', 'S3'].map(w => `alcance-${w}.json`), 'alcance-cuenta.json', 'anuncios-diario.json', 'anuncios-info.json', 'segmentos-ult30.json', 'segmentos-S4.json'];
+const falta = NECESARIOS.filter(f => !fs.existsSync(path.join(dir, 'crudo', f)));
+if (falta.length) { console.error('Faltan tablas en crudo/: ' + falta.join(', ') + (fs.existsSync(path.join(dir, 'conector')) ? '. Correr node convertir.js <carpeta> para armarlas desde conector/.' : '')); process.exit(1); }
+const r2 = x => Math.round(x * 100) / 100;
+
+// Métricas en el orden de comun.M_META; en modo leads el resultado ocupa el lugar de las compras.
+const met = v => modo === 'leads'
+  ? { spend: num(v[0]), impr: num(v[1]), linkc: num(v[2]), outc: num(v[3]), atc: 0, ic: 0, pur: num(v[4]), val: 0 }
+  : Object.fromEntries(CAMPOS.map((k, i) => [k, num(v[i])]));
+const sumarA = (o, m) => { CAMPOS.forEach(k => o[k] = (o[k] || 0) + m[k]); return o; };
+const enV = (f, [a, b]) => f >= a && f <= b;
+
+// 1) Conjuntos: día × objetivo × campaña × conjunto.
+// Clave de un conjunto = su ID (la deja convertir.js al final de cada fila). En un crudo viejo sin ID, campaña + nombre.
+const NM = modo === 'leads' ? 5 : 8;
+const trail = (r, L) => (r.length > L && r[L] && typeof r[L] === 'object' && !Array.isArray(r[L])) ? r[L] : null;
+const REG = {}, POR_NOMBRE = {};
+const filasDiario = crudo('conjuntos-diario.json');
+const visto = new Set();
+filasDiario.forEach(r => {
+  const t = trail(r, 4 + NM), k = t?.s != null ? String(t.s) : `${r[2]}||${r[3]}`;
+  const dk = k + '|' + r[0];
+  if (visto.has(dk)) { console.error(`Dos filas del mismo día para "${r[3]}" (campaña "${r[2]}"): hay dos conjuntos con el mismo nombre y la misma campaña y este crudo no trae el ID. Volver a correr convertir.js desde conector/ para que cada conjunto lleve su ID.`); process.exit(1); }
+  visto.add(dk);
+  if (!REG[k]) { REG[k] = { key: k, id: t?.s != null ? String(t.s) : null, nombre: r[3], camp: r[2] }; (POR_NOMBRE[r[3]] ||= []).push(k); }
+});
+// Para una fila de otra tabla: su clave por ID; sin ID, por nombre si es único. Un nombre repetido sin ID es ambiguo y frena.
+const claveSet = (r, L, i) => {
+  const t = trail(r, L); if (t?.s != null && REG[String(t.s)]) return String(t.s);
+  const ks = POR_NOMBRE[r[i]] || [];
+  if (ks.length > 1) { console.error(`El conjunto "${r[i]}" aparece en más de una campaña y esta tabla del crudo no trae su ID: no se puede saber de cuál es cada fila. Volver a correr convertir.js desde conector/.`); process.exit(1); }
+  return ks[0] ?? null;
+};
+const diario = filasDiario.map(r => ({ f: fechaMM(r[0]), obj: r[1], camp: r[2], set: claveSet(r, 4 + NM, 3), m: met(r.slice(4)) }));
+const gastoTotal = w => diario.filter(x => enV(x.f, W[w])).reduce((s, x) => s + x.m.spend, 0);
+const ventasD = diario.filter(x => okObj(x.obj));
+const nombresSet = [...new Set(ventasD.filter(x => x.m.spend > 0).map(x => x.set))];
+const campDe = Object.fromEntries(ventasD.map(x => [x.set, x.camp]));
+if (!nombresSet.length) { console.error(`Ningún conjunto del conector optimiza por el resultado del modo (${modo}) con gasto: no hay nada para analizar. Revisar el modo, config.objetivos y que el conector haya devuelto la cuenta correcta.`); process.exit(1); }
+
+// 2) Propuesta de función de cada conjunto (se confirma a mano).
+// Las etiquetas de público del conector vienen en minúscula (prospecting, engaged, existing, unknown): se comparan sin mayúsculas.
+const SEGN = { prospectando: 'nuevo', prospecting: 'nuevo', engaged: 'activo', existentes: 'actuales', existing: 'actuales', desconocidos: 'sin_clasificar', unknown: 'sin_clasificar' };
+const SEG = new Proxy({}, { get: (_, k) => typeof k === 'string' ? SEGN[k.toLowerCase()] : undefined });
+// Objetivo de optimización y aprendizaje de cada conjunto (lo escribe convertir.js; los crudos viejos no lo traen).
+const infoSets = Object.fromEntries((crudo('conjuntos-info.json') || []).map(i => [String(i.id ?? i.nombre), i]));
+const infoDe = k => infoSets[k] || infoSets[REG[k]?.nombre] || null;
+const nombreDe = k => REG[k]?.nombre ?? k;
+const metas = R_.optimizacion_por_modo[modo] || [];
+const segU30 = crudo('segmentos-ult30.json');
+const repartoSeg = {};
+segU30.forEach(r => { if (!okObj(r[0])) return; const o = repartoSeg[claveSet(r, 3 + NM + 2, 1)] ||= {}; const k = SEG[r[2]] || 'sin_clasificar'; o[k] = (o[k] || 0) + num(r[3]); });
+const corto = n => n.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').replace(/^[\s|·\-–:]+|[\s|·\-–:]+$/g, '').trim().slice(0, 48) || n.slice(0, 48);
+function proponer(n) {
+  const nm = nombreDe(n), s = repartoSeg[n] || {}, t = Object.values(s).reduce((a, b) => a + b, 0) || 1;
+  const nuevo = (s.nuevo || 0) / t, activo = (s.activo || 0) / t, act = (s.actuales || 0) / t;
+  const nom = nm.toLowerCase();
+  let funcion, por;
+  const goal = infoDe(n)?.optimization_goal || null;
+  // Con el dato, decide qué optimiza el conjunto; sin el dato, el nombre.
+  if (goal && !metas.includes(goal)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: `optimiza por ${goal}: no es el resultado de la cuenta (${modo}), no se mezcla con la venta` };
+  if (!goal && /(mensaje|wsp|whatsapp|mayorista|interacci|reconocimiento|alcance|tr[aá]fico)/.test(nom)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: 'el nombre dice mensajes, mayorista, interacción o alcance: no se mezcla con la venta' };
+  if (t === 1) return { corto: corto(nm), funcion: 'frio', publico: null, _por_que: 'sin datos de público en los últimos 30 días (solo gastó el período anterior): revisar' };
+  if (/\b(rmk|remarketing|retargeting|retarget|tibio|caliente|engaged|visitantes|carrito|abandon)/.test(nom)) { funcion = act > 0.5 ? 'caliente' : 'tibio'; por = 'el nombre dice remarketing'; }
+  else if (/\b(existing|clientes actuales|bbdd|base de compradores|recompra)/.test(nom) && !/sin compradores|excl/.test(nom)) { funcion = 'caliente'; por = 'el nombre apunta a compradores'; }
+  else if (nuevo >= 0.6) { funcion = 'frio'; por = `${Math.round(nuevo * 100)}% del gasto va a público nuevo`; }
+  else if (act >= 0.5) { funcion = 'caliente'; por = `${Math.round(act * 100)}% del gasto va a clientes actuales`; }
+  else if (activo + act >= 0.5) { funcion = 'tibio'; por = `${Math.round((activo + act) * 100)}% del gasto va a público activo o clientes`; }
+  else { funcion = 'frio'; por = `mezcla de públicos (${Math.round(nuevo * 100)}% nuevo): se toma como frío amplio`; }
+  const publico = funcion === 'frio' ? null : funcion === 'caliente' ? 'existing' : (/\b(ig|instagram|interacc|redes|mensaj|video|whatsapp|wsp)/.test(nom) ? 'rmk_redes' : 'rmk_web');
+  return { corto: corto(nm), funcion, publico, _por_que: por + ` (nuevo ${Math.round(nuevo * 100)}% · activo ${Math.round(activo * 100)}% · actuales ${Math.round(act * 100)}%)` };
+}
+cfg.conjuntos ||= {};
+// config.conjuntos va por ID del conjunto. Una config vieja que va por nombre sigue valiendo si el nombre es único.
+const cfgDe = k => cfg.conjuntos[k] || ((POR_NOMBRE[nombreDe(k)] || []).length === 1 ? cfg.conjuntos[nombreDe(k)] : null);
+const nuevos = nombresSet.filter(k => !cfgDe(k));
+nuevos.forEach(k => cfg.conjuntos[k] = { ...proponer(k), nombre: nombreDe(k) });
+if (nuevos.length) cfg.conjuntos_confirmados = false;
+// Nombre para mostrar, único: si dos conjuntos comparten nombre corto se les agrega la campaña (y, si hiciera falta, el final de su ID).
+const cortoPlano = Object.fromEntries(nombresSet.map(k => [k, cfgDe(k).corto]));
+const etiqueta = {};
+nombresSet.forEach(k => {
+  const rep1 = nombresSet.filter(o => cortoPlano[o] === cortoPlano[k]);
+  let e = cortoPlano[k];
+  if (rep1.length > 1) { e += ` · ${corto(REG[k].camp || '')}`; if (nombresSet.filter(o => cortoPlano[o] === cortoPlano[k] && corto(REG[o].camp || '') === corto(REG[k].camp || '')).length > 1) e += ` #${String(REG[k].id ?? k).slice(-4)}`; }
+  etiqueta[k] = e;
+});
+if (!cfg.conjuntos_confirmados) {
+  fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
+  console.error(`Propuse la función de ${nuevos.length} conjunto(s) en config.json:`);
+  nombresSet.forEach(k => { const c = cfgDe(k); console.error(`  · ${etiqueta[k]} → ${c.funcion}${c.publico ? ' (' + c.publico + ')' : ''} · ${c._por_que || ''}`); });
+  console.error('Revisalas (funcion: frio | tibio | caliente | excluir; publico: rmk_web | rmk_redes | existing), poné "conjuntos_confirmados": true y volvé a correr.');
+  process.exit(3);
+}
+const C = Object.fromEntries(nombresSet.map(k => [k, cfgDe(k)]).filter(([, c]) => c.funcion !== 'excluir'));
+const K = k => C[k] ? etiqueta[k] : undefined;
+
+// 3) Bloques por ventana, con alcance y frecuencia (no se pueden sumar por día: vienen de su propia consulta).
+const alc = {};
+['ult30', 'prev30', 'S4', 'S3'].forEach(w => { alc[w] = {}; crudo(`alcance-${w}.json`).forEach(r => { const k = claveSet(r, 5, 1); if (okObj(r[0]) && K(k)) alc[w][K(k)] = { reach: num(r[3]), freq: num(r[4]) }; }); });
+const bloque = w => {
+  const o = {};
+  ventasD.forEach(x => { if (!K(x.set) || !enV(x.f, W[w])) return; sumarA(o[K(x.set)] ||= {}, x.m); });
+  Object.entries(o).forEach(([k, v]) => { if (!v.spend && !v.impr) delete o[k]; else { v.spend = r2(v.spend); v.val = r2(v.val); Object.assign(v, alc[w]?.[k] || { reach: null, freq: null }); } });
+  return { desde: W[w][0], hasta: W[w][1], filas: o };
+};
+const bloques = Object.fromEntries(['S1', 'S2', 'S3', 'S4', 'ult30', 'prev30'].map(w => [w, bloque(w)]));
+
+// 4) Anuncios: por ad_id (el mismo nombre puede repetirse), con días circulando e imagen.
+const info = {};
+crudo('anuncios-info.json').forEach(r => { const ks = claveSet(r, 8, 1); if (!okObj(r[0]) || !K(ks)) return; const o = info[r[2]] ||= { set: K(ks), set_key: ks, nombre: r[3], img: null, reach: 0, freq: null, spend: 0 }; if (r[4] && /^https?:/.test(r[4]) && num(r[5]) >= o.spend) { o.img = r[4]; } o.spend += num(r[5]); o.reach = Math.max(o.reach, num(r[6])); o.freq = Math.max(o.freq || 0, num(r[7])); });
+const ads = {};
+crudo('anuncios-diario.json').forEach(r => {
+  const [f0, obj, , id, nombre] = r, f = fechaMM(f0), set = claveSet(r, 5 + NM, 2);
+  if (!okObj(obj) || !K(set)) return;
+  const m = met(r.slice(5));
+  const a = ads[id] ||= { id, nombre: nombre.replace(/\s+/g, ' ').trim(), conjunto: K(set), conjunto_key: set, primer_dia: null, ultimo_dia: null, ult30: {}, S4: {}, S3: {} };
+  if (m.spend > 0) { if (!a.primer_dia || f < a.primer_dia) a.primer_dia = f; if (!a.ultimo_dia || f > a.ultimo_dia) a.ultimo_dia = f; }
+  sumarA(a.ult30, m); if (enV(f, W.S4)) sumarA(a.S4, m); if (enV(f, W.S3)) sumarA(a.S3, m);
+});
+// Reparto del gasto de cada anuncio por público de Meta (nuevo / activo / actuales / sin clasificar), si vino el desglose.
+const repAd = {};
+(crudo('anuncios-segmentos-ult30.json') || []).forEach(r => { const o = repAd[r[2]] ||= {}; const k = SEG[r[3]] || 'sin_clasificar'; o[k] = (o[k] || 0) + num(r[4]); });
+const anuncios = Object.values(ads).filter(a => a.ult30.spend > 0).map(a => ({ ...a, reparto_publico: repAd[a.id] || null, imagen_url: info[a.id]?.img || null, reach30: info[a.id]?.reach || null, freq30: info[a.id]?.freq || null }));
+
+// 5) Segmentos de público de Meta por conjunto (ult30 y última semana).
+const segs = rows => { const o = {}; rows.forEach(r => { const ks = claveSet(r, 3 + NM + 2, 1); if (!okObj(r[0]) || !K(ks)) return; const m = met(r.slice(3)); const n = NM; const g = SEG[r[2]] || 'sin_clasificar'; const x = sumarA((o[K(ks)] ||= {})[g] ||= {}, m); x.reach = num(r[3 + n]); x.freq = num(r[4 + n]); }); return o; };
+
+// 6) Cuenta: frecuencia de 30 días y gasto total (todas las campañas, para el ROAS de la tienda).
+const ac = crudo('alcance-cuenta.json')[0] || [];
+const cuenta = { reach30: num(ac[2]), freq30: num(ac[3]), gasto_total_ult30: r2(gastoTotal('ult30')), gasto_total_prev30: r2(gastoTotal('prev30')), gasto_total_sem: ['S1', 'S2', 'S3', 'S4'].map(w => r2(gastoTotal(w))) };
+
+// 7) Cruce con GA4 (conector de Google Analytics): ventas o resultado del sitio por fuente y medio.
+// Pauta de Meta = fuente MetaAds (convención de Muta, sin mirar el medio) o fuente de Meta + medio de pago (convención clásica).
+// Sin propiedad o sin respuestas, el cruce se saltea y el resumen lo dice; nada se rompe.
+const AT = R_.atribucion;
+let ga4 = null, tienda = null, avisoGA4 = null;
+const gd = Q.ga4 ? crudo('ga4-diario.json') : null;
+if (gd) {
+  const info = JSON.parse(fs.readFileSync(path.join(dir, 'crudo', 'ga4-info.json'), 'utf8'));
+  const filas = gd.map(r => ({ f: r[0], fuente: r[1], medio: r[2], o: num(r[3]), v: num(r[4]), meta: esPautaMeta(r[1], r[2], AT) }));
+  const sumaDia = fl => { const m = {}; fl.forEach(x => { const y = m[x.f] ||= [0, 0]; y[0] += x.o; y[1] += x.v; }); return Object.entries(m).sort().map(([f, [o, v]]) => [f, o, r2(v)]); };
+  const fuentes = {}; filas.filter(x => enV(x.f, W.ult30)).forEach(x => { const k = x.fuente + ' / ' + x.medio; const y = fuentes[k] ||= { fuente: x.fuente, medio: x.medio, o: 0, v: 0, meta: x.meta }; y.o += x.o; y.v += x.v; });
+  const detalle = (crudo('ga4-detalle.json') || []).map(r => ({ fuente: r[0], medio: r[1], campana: r[2], contenido: r[3], o: num(r[4]), v: num(r[5]), meta: esPautaMeta(r[0], r[1], AT) })).filter(x => x.meta).sort((a, b) => b.o - a.o || b.v - a.v).slice(0, 40);
+  ga4 = { propiedad: info.propiedad, evento: info.evento, moneda: info.moneda || cfg.cuentas?.ga4_moneda || null, diario: sumaDia(filas), diario_meta: sumaDia(filas.filter(x => x.meta)), fuentes_ult30: Object.values(fuentes).sort((a, b) => b.o - a.o || b.v - a.v), detalle_ult30: detalle };
+  // En e-commerce la tienda de los informes sale de GA4 (compras e ingresos de todo el sitio). En leads no hay ingresos: va solo ga4.
+  if (modo !== 'leads') tienda = { diario: ga4.diario, utm_ult30: ga4.fuentes_ult30, canales_ult30: {}, origen: 'ga4', moneda: ga4.moneda };
+} else {
+  avisoGA4 = Q.ga4 ? 'Falta crudo/ga4-diario.json: correr node convertir.js <carpeta>. El cruce con GA4 se saltea.' : (cfg.cuentas?.ga4 ? 'Las consultas se generaron sin GA4 (config.cuentas.ga4 se cargó después): volver a correr consultas.js. El cruce con GA4 se saltea.' : 'Sin propiedad de GA4 en config.cuentas.ga4: no se cruza Meta contra el sitio.');
+  // Compatibilidad muda con corridas viejas que traían pedidos de la tienda en crudo/tienda-diario.json.
+  const td = crudo('tienda-diario.json');
+  if (td) {
+    const excl = new RegExp(cfg.tienda?.excluir_canales || 'punto de venta|local|venta f[ií]sica', 'i');
+    const fm = new RegExp(AT.fuentes_meta, 'i'), mp = new RegExp(AT.medios_pagos, 'i');
+    const pagos = td.filter(r => r[1] === 'paid').map(r => ({ f: fechaMM(r[0]), canal: r[2], fuente: r[3], medio: r[4], o: num(r[5]), v: num(r[6]) }));
+    const online = pagos.filter(p => !excl.test(p.canal));
+    const porDia = {}; online.forEach(p => { const x = porDia[p.f] ||= [0, 0]; x[0] += p.o; x[1] += p.v; });
+    const utm = {}; online.filter(p => enV(p.f, W.ult30)).forEach(p => { const k = p.fuente + ' / ' + p.medio; const x = utm[k] ||= { fuente: p.fuente, medio: p.medio, o: 0, v: 0, meta: fm.test(p.fuente) && mp.test(p.medio) }; x.o += p.o; x.v += p.v; });
+    const canales = {}; pagos.filter(p => enV(p.f, W.ult30)).forEach(p => { const x = canales[p.canal] ||= { o: 0, v: 0, excluido: excl.test(p.canal) }; x.o += p.o; x.v += p.v; });
+    tienda = { diario: Object.entries(porDia).sort().map(([f, [o, v]]) => [f, o, r2(v)]), utm_ult30: Object.values(utm).sort((a, b) => b.v - a.v), canales_ult30: canales };
+    avisoGA4 = null;
+  }
+}
+
+const CI = fs.existsSync(path.join(dir, 'crudo', 'cuenta-info.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'crudo', 'cuenta-info.json'), 'utf8')) : {};
+// La fecha del último cambio de presupuesto por nombre repetido caería en un conjunto al azar: se exige el ID o el nombre con "#id".
+Object.keys(cfg.ultimo_cambio_presupuesto || {}).forEach(k0 => { const hits = Object.keys(C).filter(x => x === k0 || cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0); if (hits.length > 1) { console.error(`config.ultimo_cambio_presupuesto: "${k0}" es el nombre de ${hits.length} conjuntos (${hits.map(x => REG[x].id || x).join(', ')}). Usá el ID del conjunto o el nombre con su #id.`); process.exit(1); } });
+const datos = {
+  cliente: cfg.cliente, plataforma: cfg.plataforma || 'meta', modo, fecha_analisis: fecha, corte, ventanas: W,
+  generado: hoyAR(), cuentas: cfg.cuentas, objetivos: OBJ,
+  objetivos_negocio: { cpa_objetivo: cfg.cpa_objetivo || null, roas_piso: cfg.roas_piso ?? cfg.roas_equilibrio ?? null, ticket_promedio: cfg.ticket_promedio || null },
+  corrida_anterior: cfg.corrida_anterior ? path.resolve(dir, cfg.corrida_anterior) : null,
+  contexto: cfg.contexto || [],
+  cuenta_id: String(cfg.cuentas?.meta || '').replace(/^act_/, ''),
+  moneda: CI.moneda || cfg.moneda || null, tipo_cambio_usd: cfg.tipo_cambio_usd || null, avisos_datos: CI.avisos || [],
+  // Fecha del último cambio de presupuesto por conjunto. En config puede ir por ID, nombre o nombre corto.
+  ultimo_cambio_presupuesto: Object.fromEntries(Object.entries(cfg.ultimo_cambio_presupuesto || {}).map(([k0, v]) => { const kk = Object.keys(C).find(x => x === k0 || (cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0) && true); return [kk ? K(kk) : k0, v]; })),
+  conjuntos: Object.fromEntries(Object.entries(C).map(([k, c]) => { const i = infoDe(k) || {}; const pc = i.presupuesto_conjunto_dia > 0 ? { presupuesto_en: 'conjunto', presupuesto_dia: i.presupuesto_conjunto_dia } : i.presupuesto_campana_dia > 0 ? { presupuesto_en: 'campaña', presupuesto_dia: i.presupuesto_campana_dia } : { presupuesto_en: null, presupuesto_dia: null };
+    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, optimization_goal: i.optimization_goal || null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
+  bloques, anuncios, segmentos: { ult30: segs(segU30), S4: segs(crudo('segmentos-S4.json')) }, cuenta, tienda, ga4, aviso_ga4: avisoGA4
+};
+fs.writeFileSync(path.join(dir, 'datos.json'), JSON.stringify(datos, null, 1));
+const tot = b => Object.values(b.filas).reduce((s, a) => s + a.spend, 0);
+if (avisoGA4) console.log('AVISO: ' + avisoGA4);
+console.log(`OK datos.json · ${Object.keys(datos.conjuntos).length} conjuntos · ${anuncios.length} anuncios (${anuncios.filter(a => a.imagen_url).length} con imagen) · gasto 30 d ${Math.round(tot(bloques.ult30))} · semanas ${['S1', 'S2', 'S3', 'S4'].map(w => Math.round(tot(bloques[w]))).join(' | ')}`);
