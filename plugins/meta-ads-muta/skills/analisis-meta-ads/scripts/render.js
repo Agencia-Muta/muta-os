@@ -294,7 +294,7 @@ ${cssMini.map((d, i) => `.m${i}{background-image:url("${d}")}`).join('\n')}
 </style></head><body><div class="wrap">
 ${errores.length ? `<div class="borr">BORRADOR: la narrativa tiene ${errores.length} error(es) de validación</div>` : ''}
 <header class="hd"><div class="logo" role="img" aria-label="Muta Digital"></div>
-<p class="k">Análisis semanal de cuenta · ${esc(PLAT)} · Borrador para validar</p>
+<p class="k">Análisis de cuenta · ${esc(PLAT)} · Borrador para validar</p>
 <h1>${esc(N.titulo)}</h1>
 <p>Análisis del ${fecha(M.meta.fecha)} · semana móvil ${fecha(M.meta.ventanas.S4[0])} a ${fecha(M.meta.corte)} · 7, 14 y 30 días contra el período anterior</p>
 <div class="st">Estado sugerido: <b>${esc(N.estado_sugerido)}</b></div></header>

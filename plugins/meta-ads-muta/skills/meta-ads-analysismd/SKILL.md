@@ -1,6 +1,7 @@
 ---
 name: meta-ads-analysismd
 description: Analiza campañas de Meta Ads por campaña, adset y anuncio, diagnostica por qué rinden así y recomienda qué pausar, escalar u optimizar. Usar ante 'analizá mis campañas' o 'por qué me sube el CPL'.
+disable-model-invocation: true
 ---
 
 # Meta Ads — Framework de Análisis
