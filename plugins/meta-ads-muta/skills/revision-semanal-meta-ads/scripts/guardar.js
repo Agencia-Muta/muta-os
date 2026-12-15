@@ -10,7 +10,8 @@ const [, , de, a] = process.argv;
 if (!de || !a) { console.error('Uso: node guardar.js <respuesta.txt> <conector/archivo.json>'); process.exit(1); }
 const t = fs.readFileSync(de, 'utf8').trim();
 if (/^Error/i.test(t)) { console.error('La consulta devolvió un error.'); process.exit(1); }
-let j; try { j = JSON.parse(t); } catch (e) { console.error('La respuesta no es JSON.'); process.exit(1); }
+const { desenvolver } = require('./comun');
+let j; try { j = desenvolver(JSON.parse(t)); } catch (e) { console.error(e instanceof SyntaxError ? 'La respuesta no es JSON.' : e.message); process.exit(1); }
 let filas = Array.isArray(j) ? j : (j.ad_entities ?? j.data);
 if (typeof filas === 'string') { try { filas = JSON.parse(filas); } catch (e) { filas = null; } }
 if (!Array.isArray(filas)) { console.error('La respuesta no trae una lista de entidades (ad_entities).'); process.exit(1); }

@@ -35,6 +35,15 @@ function leerRespuesta(ruta) {
   if (j.length && typeof j[0] === 'string') { try { j = JSON.parse(j[0]); } catch (e) { } }
   return j;
 }
+// Los conectores remotos de claude.ai pueden envolver la respuesta en {"result": "<texto>"}: se desenvuelve.
+function desenvolver(j) {
+  if (j && !Array.isArray(j) && typeof j.result === 'string' && Object.keys(j).length === 1) {
+    const t = j.result.trim();
+    if (!/^[\[{]/.test(t)) throw new Error(`la consulta devolvió un aviso en vez de datos: ${t.slice(0, 200)}`);
+    return JSON.parse(t);
+  }
+  return j;
+}
 // Respuesta del conector de Meta guardada tal cual: { ad_entities: "<JSON en texto>", pagination } o directamente la lista.
 // Una consulta con varias páginas se guarda como <archivo>.json, <archivo>-p2.json, <archivo>-p3.json...
 function leerConector(ruta) {
@@ -44,7 +53,8 @@ function leerConector(ruta) {
   paginas.forEach(p => {
     const t = fs.readFileSync(p, 'utf8').trim();
     if (/^Error/i.test(t)) throw new Error(`${p}: la consulta devolvió un error`);
-    let j = JSON.parse(t);
+    let j;
+    try { j = desenvolver(JSON.parse(t)); } catch (e) { throw new Error(`${p}: ${e.message}`); }
     sigue = !!j?.pagination?.next_cursor;
     if (!Array.isArray(j)) j = j.ad_entities ?? j.data ?? [];
     if (typeof j === 'string') j = JSON.parse(j);
@@ -117,4 +127,4 @@ const simboloMoneda = m => !m ? '' : (SIMBOLO[String(m).toUpperCase()] || String
 const decimalesMoneda = (m, tipico) => m && SIN_DECIMALES.includes(String(m).toUpperCase()) ? 0 : m ? 2 : (tipico != null && tipico >= 1000 ? 0 : 2);
 const montoTxt = (x, m, dec) => x == null || isNaN(x) ? 'n/d' : [simboloMoneda(m), (+x).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec })].filter(Boolean).join(' ');
 
-module.exports = { compras, tieneCompra, FUENTES_COMPRA, dinero, simboloMoneda, decimalesMoneda, montoTxt, dia, iso, sumar, hoyAR, ventanas, M_CONECTOR, CAMPOS, leerRespuesta, leerConector, leerGA4, esPautaMeta, fechaGA, numC, fechaMM, num };
+module.exports = { desenvolver, compras, tieneCompra, FUENTES_COMPRA, dinero, simboloMoneda, decimalesMoneda, montoTxt, dia, iso, sumar, hoyAR, ventanas, M_CONECTOR, CAMPOS, leerRespuesta, leerConector, leerGA4, esPautaMeta, fechaGA, numC, fechaMM, num };

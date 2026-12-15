@@ -408,6 +408,15 @@ function conector() {
   fs.readdirSync(path.join(dirMR, 'conector')).filter(f => !/^ga4|^creativos/.test(f)).forEach(f => { const ruta = path.join(dirMR, 'conector', f), o = JSON.parse(fs.readFileSync(ruta, 'utf8')); if (typeof o.ad_entities === 'string') fs.writeFileSync(ruta, JSON.stringify({ ad_entities: JSON.parse(o.ad_entities), fuente: 'meta-redes', filas: 0 })); });
   const mrOk = correr('convertir.js', dirMR).code === 0 && correr('armar.js', dirMR).code === 0 && correr('calcular.js', dirMR).code === 0;
   ok(mrOk && JSON.stringify(leerM(dirMR).anuncios.map(a => [a.id, a.estado, a.spend])) === JSON.stringify(M.anuncios.map(a => [a.id, a.estado, a.spend])), 'meta-redes: la respuesta de anuncios_consultar (lista en vez de texto) da los mismos estados y gastos que la del conector oficial');
+  // Respuesta envuelta por el conector remoto de claude.ai ({"result": "<texto>"}): da lo mismo; un aviso de freno frena con su texto.
+  const dirEnv = path.join(BASE, 'conector-envuelto'); fs.rmSync(dirEnv, { recursive: true, force: true }); fs.cpSync(dirMR, dirEnv, { recursive: true });
+  fs.readdirSync(path.join(dirEnv, 'conector')).filter(f => !/^ga4/.test(f)).forEach(f => { const ruta = path.join(dirEnv, 'conector', f); fs.writeFileSync(ruta, JSON.stringify({ result: fs.readFileSync(ruta, 'utf8') })); });
+  const envOk = correr('convertir.js', dirEnv).code === 0 && correr('armar.js', dirEnv).code === 0 && correr('calcular.js', dirEnv).code === 0;
+  ok(envOk && JSON.stringify(leerM(dirEnv).anuncios.map(a => [a.id, a.estado, a.spend])) === JSON.stringify(M.anuncios.map(a => [a.id, a.estado, a.spend])), 'conector remoto: la respuesta envuelta en {"result": ...} da los mismos estados y gastos');
+  const archEnv = fs.readdirSync(path.join(dirEnv, 'conector')).find(f => /^campanas/.test(f));
+  fs.writeFileSync(path.join(dirEnv, 'conector', archEnv), JSON.stringify({ result: 'Freno de seguridad: esperar 3 minutos y repetir la misma consulta.' }));
+  const rEnv = correr('convertir.js', dirEnv);
+  ok(rEnv.code !== 0 && /Freno de seguridad/.test(rEnv.out), 'conector remoto: un aviso de freno en vez de datos frena la conversión y muestra el aviso');
   // Video y relevancia: dato para leer el anuncio. Lectura contra la mediana de la cuenta, UNKNOWN no se muestra, y los estados dan igual sin esos campos.
   const av = M && Object.fromEntries(M.anuncios.map(a => [a.id, a]));
   ok(av && M.video_cuenta?.videos === 3 && av['1012'].video?.lectura === 'gancho' && av['1011'].video?.lectura === 'desarrollo' && av['1012'].relevancia?.calidad === 'BELOW_AVERAGE_35' && !('interaccion' in (av['1012'].relevancia || {})) && av['1012'].relevancia_baja.join() === 'calidad' && av['1031'].relevancia === null && /VIDEO Y RELEVANCIA/.test(fs.readFileSync(path.join(dir, 'resumen.txt'), 'utf8')), `video: gancho y desarrollo contra la mediana de la cuenta, rankings sin UNKNOWN (${JSON.stringify(av && av['1012'].video)})`);

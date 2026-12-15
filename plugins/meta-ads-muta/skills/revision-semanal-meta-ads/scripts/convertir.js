@@ -11,7 +11,7 @@
  * devuelva las mismas filas; los escritores no cambian.
  */
 const fs = require('fs'), path = require('path');
-const { leerConector, leerGA4, fechaGA, numC, compras, tieneCompra, dinero } = require('./comun');
+const { leerConector, desenvolver, leerGA4, fechaGA, numC, compras, tieneCompra, dinero } = require('./comun');
 const dir = path.resolve(process.argv[2] || '.');
 const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
 const Q = JSON.parse(fs.readFileSync(path.join(dir, 'consultas.json'), 'utf8'));
@@ -105,7 +105,7 @@ g('anuncios-diario.json', adsD.map(r => [r.fecha, obj(r), r.set, r.id, r.nombre,
 // Sin esas respuestas el informe sale sin miniaturas (no rompe).
 const thumbs = {};
 fs.readdirSync(carpetaFuente).filter(f => /^creativos-t\d+\.json$/.test(f)).forEach(f => {
-  let j; try { j = JSON.parse(fs.readFileSync(path.join(carpetaFuente, f), 'utf8')); } catch (e) { console.error(`AVISO ${f} no es JSON (¿la consulta devolvió un error?): esas miniaturas se saltean.`); return; }
+  let j; try { j = desenvolver(JSON.parse(fs.readFileSync(path.join(carpetaFuente, f), 'utf8'))); } catch (e) { console.error(`AVISO ${f} no es JSON (¿la consulta devolvió un error?): esas miniaturas se saltean.`); return; }
   if (!Array.isArray(j)) j = j.creatives ?? j.ad_creatives ?? j.data ?? [];
   if (typeof j === 'string') j = JSON.parse(j);
   (Array.isArray(j) ? j : []).forEach(c => { if (c?.id && c.thumbnail_url) thumbs[String(c.id)] = c.thumbnail_url; });
