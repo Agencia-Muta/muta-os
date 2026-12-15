@@ -506,7 +506,7 @@ function ronda1() {
   ok(aV.code !== 0 && /mismo nombre|ID/.test(aV.out), 'H3: en un crudo viejo sin ID con dos conjuntos del mismo nombre y campaña, frena con un mensaje claro ' + aV.out.slice(0, 120).replace(/\n/g, ' '));
 }
 
-console.log('Prueba de analisis-meta-ads');
+console.log('Prueba de revision-semanal-meta-ads');
 ['ecommerce', 'leads'].forEach(cuenta);
 escenarios();
 conector();

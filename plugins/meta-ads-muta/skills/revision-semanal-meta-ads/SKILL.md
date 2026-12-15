@@ -1,15 +1,15 @@
 ---
-name: analisis-meta-ads
-description: Análisis de campañas de Meta Ads con el método de guardería, capilla y poda. Para "analizá las campañas de X", "qué apago y qué escalo", "informe de Meta". Solo lectura.
+name: revision-semanal-meta-ads
+description: Revisión semanal de campañas de Meta Ads con el método de guardería, capilla y poda: qué apagar, renovar o escalar. Para "revisión semanal de X", "qué apago y qué escalo". Solo lectura.
 ---
 
-# Análisis de Meta Ads
+# Revisión semanal de Meta Ads
 
 Método de Lisandro Ramos (Quiero Mis Redes), adaptado por Muta. El criterio está en `references/metodo-analisis.md` (el manual) y traducido a números en `reglas.json`. Si no coinciden, manda el manual: se corrige `reglas.json`. Antes de escribir la narrativa (paso 7), leer del manual la Parte 1 y la parte del modo de la cuenta: Parte 2 para ventas, Parte 3 para clientes potenciales.
 
 ## Cuándo se usa
 
-Para el análisis de una cuenta de Meta Ads, de ventas o de clientes potenciales: qué anuncios apagar, renovar, sostener o escalar, con informe y texto para la bitácora.
+Para la revisión semanal de una cuenta de Meta Ads, de ventas o de clientes potenciales: qué anuncios apagar, renovar, sostener o escalar, con informe y texto para la bitácora.
 
 No es para armar ni cambiar campañas: esta skill nunca modifica nada en la cuenta de Meta. Tampoco es para analizar Google Ads o TikTok.
 
