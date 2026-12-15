@@ -403,6 +403,11 @@ function conector() {
   ok(cerca(ad1.reparto_publico.nuevo, 120, 0.5) && cerca(ad1.reparto_publico.activo, 300, 0.5) && cerca(ad1.reparto_publico.actuales, 180, 0.5), 'conector: cada anuncio trae el reparto de su gasto por público');
   const k = correr('calcular.js', dir);
   const M = k.code ? null : leerM(dir);
+  // Respuesta con la forma de Meta redes (ad_entities como lista, con "fuente"): convertir y armar dan lo mismo que con el oficial.
+  const dirMR = path.join(BASE, 'conector-meta-redes'); fs.rmSync(dirMR, { recursive: true, force: true }); fs.cpSync(dir, dirMR, { recursive: true });
+  fs.readdirSync(path.join(dirMR, 'conector')).filter(f => !/^ga4|^creativos/.test(f)).forEach(f => { const ruta = path.join(dirMR, 'conector', f), o = JSON.parse(fs.readFileSync(ruta, 'utf8')); if (typeof o.ad_entities === 'string') fs.writeFileSync(ruta, JSON.stringify({ ad_entities: JSON.parse(o.ad_entities), fuente: 'meta-redes', filas: 0 })); });
+  const mrOk = correr('convertir.js', dirMR).code === 0 && correr('armar.js', dirMR).code === 0 && correr('calcular.js', dirMR).code === 0;
+  ok(mrOk && JSON.stringify(leerM(dirMR).anuncios.map(a => [a.id, a.estado, a.spend])) === JSON.stringify(M.anuncios.map(a => [a.id, a.estado, a.spend])), 'meta-redes: la respuesta de anuncios_consultar (lista en vez de texto) da los mismos estados y gastos que la del conector oficial');
   // Video y relevancia: dato para leer el anuncio. Lectura contra la mediana de la cuenta, UNKNOWN no se muestra, y los estados dan igual sin esos campos.
   const av = M && Object.fromEntries(M.anuncios.map(a => [a.id, a]));
   ok(av && M.video_cuenta?.videos === 3 && av['1012'].video?.lectura === 'gancho' && av['1011'].video?.lectura === 'desarrollo' && av['1012'].relevancia?.calidad === 'BELOW_AVERAGE_35' && !('interaccion' in (av['1012'].relevancia || {})) && av['1012'].relevancia_baja.join() === 'calidad' && av['1031'].relevancia === null && /VIDEO Y RELEVANCIA/.test(fs.readFileSync(path.join(dir, 'resumen.txt'), 'utf8')), `video: gancho y desarrollo contra la mediana de la cuenta, rankings sin UNKNOWN (${JSON.stringify(av && av['1012'].video)})`);

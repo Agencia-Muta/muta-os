@@ -73,4 +73,5 @@ if (GA) {
   console.log(`GA4 (propiedad ${GA.propiedad}, ${modo === 'leads' ? 'evento ' + GA.evento : 'compras e ingresos'}): ${GA.reportes.length} reportes con run_report del conector de Google Analytics; guardar cada respuesta tal cual en ${path.join(dir, 'conector')}/<archivo>. Si row_count supera las filas devueltas, repetir con offset y guardar la página siguiente como <archivo sin .json>-p2.json.`);
   GA.reportes.forEach((r, i) => console.log(`  G${i + 1}. ${r.archivo.padEnd(18)} ${r.dimensions.join(',')} · ${r.date_ranges[0].start_date} a ${r.date_ranges[0].end_date}`));
 } else console.log('AVISO GA4: ' + avisoGA);
+console.log('Si el conector oficial no lee la cuenta (error de acceso o respuesta vacía): las mismas consultas, con los mismos parámetros, van por anuncios_consultar del conector Meta redes, y las miniaturas por anuncios_miniaturas (creative_ids). Se guarda igual. Una sola fuente por análisis.');
 console.log('Después: node convertir.js <carpeta> y node armar.js <carpeta>.');

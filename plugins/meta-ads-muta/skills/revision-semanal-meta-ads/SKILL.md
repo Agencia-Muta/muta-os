@@ -79,7 +79,15 @@ Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) 
 
 ## Si el conector no lee la cuenta
 
-Si el conector de Meta Ads no devuelve la cuenta, la skill no inventa datos ni usa otra fuente por su cuenta: le dice a la persona que hace falta la exportación del Administrador de anuncios y frena ahí.
+El conector oficial de Meta Ads no lee todas las cuentas. Si `ads_get_ad_entities` devuelve un error de acceso o la cuenta vacía, o `convertir.js` frena con "El conector no devolvió datos", se usa el conector **Meta redes** de Muta:
+
+- `anuncios_cuentas` lista las cuentas que ve, con su ID y moneda.
+- `anuncios_consultar` recibe los mismos parámetros de cada consulta de `consultas.json` (`ad_account_id`, `level`, `fields`, `time_range`, `time_increment`, `breakdowns`) y devuelve la misma forma de respuesta. Se guarda tal cual en `conector/<archivo>`, igual que la del oficial. Junta todas las páginas, así que no hay `-p2`.
+- `anuncios_miniaturas` reemplaza a `ads_get_creatives`: `creative_ids` de cada tanda, y se guarda como `conector/creativos-t1.json`.
+- En clientes potenciales, `config.resultado` es el tipo de acción de Meta (por ejemplo `lead` o `onsite_conversion.messaging_conversation_started_7d`).
+- Para todo el análisis se usa una sola fuente: no se mezclan respuestas de los dos conectores en la misma carpeta.
+
+Si ninguno de los dos lee la cuenta, la skill no inventa datos: le dice a la persona que hace falta la exportación del Administrador de anuncios y frena ahí.
 
 ## Formato de salida
 

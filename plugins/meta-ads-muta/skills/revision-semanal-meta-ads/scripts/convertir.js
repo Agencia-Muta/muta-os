@@ -65,7 +65,7 @@ const adsD = leer('anuncios-diario.json');
 // El conector no devolvió nada, o devolvió todo en cero: puede ser una cuenta sin acceso. Se frena antes de armar un informe vacío.
 const gastoDe = rs => rs.reduce((t, r) => t + r.m[0], 0);
 const sinDatos = !diario.length || !(gastoDe(diario) > 0) || !adsD.length || !(gastoDe(adsD) > 0);
-if (sinDatos) { console.error(`El conector no devolvió datos de esta cuenta (conjuntos-diario: ${diario.length} filas, gasto ${gastoDe(diario)}; anuncios-diario: ${adsD.length} filas, gasto ${gastoDe(adsD)}): puede no tener acceso. Pedí la exportación del Administrador de anuncios.`); process.exit(1); }
+if (sinDatos) { console.error(`El conector no devolvió datos de esta cuenta (conjuntos-diario: ${diario.length} filas, gasto ${gastoDe(diario)}; anuncios-diario: ${adsD.length} filas, gasto ${gastoDe(adsD)}): puede no tener acceso. Probá con anuncios_consultar del conector Meta redes (mismas consultas); si tampoco la lee, pedí la exportación del Administrador de anuncios.`); process.exit(1); }
 const avisosDatos = [];
 const todas = [...diario, ...adsD];
 if (modo === 'leads') {
@@ -105,7 +105,7 @@ g('anuncios-diario.json', adsD.map(r => [r.fecha, obj(r), r.set, r.id, r.nombre,
 // Sin esas respuestas el informe sale sin miniaturas (no rompe).
 const thumbs = {};
 fs.readdirSync(carpetaFuente).filter(f => /^creativos-t\d+\.json$/.test(f)).forEach(f => {
-  let j = JSON.parse(fs.readFileSync(path.join(carpetaFuente, f), 'utf8'));
+  let j; try { j = JSON.parse(fs.readFileSync(path.join(carpetaFuente, f), 'utf8')); } catch (e) { console.error(`AVISO ${f} no es JSON (¿la consulta devolvió un error?): esas miniaturas se saltean.`); return; }
   if (!Array.isArray(j)) j = j.creatives ?? j.ad_creatives ?? j.data ?? [];
   if (typeof j === 'string') j = JSON.parse(j);
   (Array.isArray(j) ? j : []).forEach(c => { if (c?.id && c.thumbnail_url) thumbs[String(c.id)] = c.thumbnail_url; });
