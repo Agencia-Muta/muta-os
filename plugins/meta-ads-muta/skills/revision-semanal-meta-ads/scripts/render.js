@@ -167,7 +167,7 @@ const GRUPOS = [
   ['ganador', 'Ganadores', 'CPA al menos 20% mejor que su segmento, con 3 compras o más y ROAS defendible.'],
   ['ballena', 'Cazadores de ballenas', 'CPA más alto, pero ticket 30% arriba del segmento y ROAS que se sostiene: no se juzgan con la vara del producto barato.'],
   ['fatigado', 'Fatigados', 'Frecuencia arriba del tope de su público y CTR o ROAS en caída: renovar el creativo o cambiar el ángulo.'],
-  ['poda', 'La poda', `Cruzaron ${G} CPA de su segmento sin ventas, o con un CPA que duplica el del segmento: se apagan.`],
+  ['poda', 'La poda', `Cruzaron ${G} CPA de su segmento sin ${LEADS ? 'resultados' : 'ventas'}, o con un CPA que duplica el del segmento: se apagan.`],
   ['sin_traccion', 'Sin tracción', 'Llevan 14 días o más y en las últimas dos semanas casi no recibieron inversión: se apagan o se les da push para testearlos.'],
   ['embudo', 'Cumplen en el embudo', 'ROAS flojo, pero clic, carrito y pago iniciado más baratos que el segmento: abren mercado y siguen.'],
   ['capilla', 'En capilla', 'CPA entre 50% y 100% peor que el segmento: una semana más bajo la lupa.'],
@@ -379,7 +379,7 @@ const K='muta-chk-${esc(M.meta.cliente)}-${M.meta.fecha}';let st={};try{st=JSON.
 document.querySelectorAll('.chk input').forEach(i=>{i.checked=!!st[i.id];i.onchange=()=>{st[i.id]=i.checked;try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}});
 document.getElementById('cp').onclick=e=>{const t=document.getElementById('mt').textContent;const ok=()=>e.target.textContent='Copiado';try{navigator.clipboard.writeText(t).then(ok,()=>e.target.textContent='Seleccioná el texto y copiá con Ctrl+C')}catch(x){e.target.textContent='Seleccioná el texto y copiá con Ctrl+C'}};
 </script></body></html>`;
-const out = path.join(dir, N.archivo || `analisis-${(M.meta.cliente || 'cuenta').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${M.meta.fecha}.html`);
+const out = path.join(dir, N.archivo || `analisis-${(M.meta.cliente || 'cuenta').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${M.meta.fecha}.html`);
 fs.writeFileSync(out, html);
 // Versión para publicar como Artifact: sin doctype/html/head/body (el visor pone su propio esqueleto).
 const pub = html.replace(/^<!doctype html><html lang="es"><head>/, '').replace('</head><body>', '').replace('</body></html>', '');

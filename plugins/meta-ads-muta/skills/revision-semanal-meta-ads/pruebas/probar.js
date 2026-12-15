@@ -248,7 +248,7 @@ function escenarios() {
     ok(est(M, 'R1').rol === 'remarketing_en_conjunto_frio' && /remarketing dentro de un conjunto frío/.test(est(M, 'R1').rol_texto) && cerca(est(M, 'R1').pct_publico_conocido, 0.7, 0.001) && cerca(est(M, 'R1').pct_publico_conocido_conjunto, 0.3, 0.001), 'rol: 70% de gasto en público conocido contra 30% del conjunto (+40 puntos) se marca remarketing dentro de un conjunto frío');
     ok(est(M, 'R2').rol === null && est(M, 'R3').rol === null && est(M, 'R3').estado === est(M, 'R2').estado, 'rol: 20% y 45% no superan el 30% del conjunto más 20 puntos, y el rol no cambia el estado');
     ok(est(M, 'R4').rol === null && est(M, 'R4').rol_nota === 'sin_publicos_definidos' && est(M, 'R5').rol === null && est(M, 'R5').rol_nota === null, 'rol: todo "unknown" no se etiqueta; sin desglose tampoco');
-    ok(!M.avisos.some(x => /no tiene definidos los públicos/.test(x)), 'rol: un anuncio con públicos sin definir no dispara el aviso de cuenta si otros sí los tienen');
+    ok(!M.avisos.some(x => /no clasificó el público|no separa público/.test(x)), 'rol: un anuncio con públicos sin definir no dispara el aviso de cuenta si otros sí los tienen');
   }
   ok(R4.M && est(R4.M, 'CAP-1CPA').estado === 'capilla', `H12: capilla a poda pide 2 CPA sin vender en la semana: con 1,5 CPA sigue en capilla (${R4.M && est(R4.M, 'CAP-1CPA').estado})`);
   ok(R4.M && !R4.M.avisos.some(x => /sin corrida anterior/i.test(x)), 'H14: con corrida anterior de la misma cuenta no avisa que falta');
@@ -263,7 +263,7 @@ function escenarios() {
   fs.writeFileSync(path.join(prevDir, 'metricas.json'), JSON.stringify(prevM('2027-01-03')));
   const unk = armarDatos({ conjuntos: [{ n: 'Frío U', funcion: 'frio', ads: fillers('u', 4, [100, 5, 250]).map(a => ({ ...a, reparto: { sin_clasificar: 100 } })) }] });
   const R6b = calc('rol-unknown', unk);
-  ok(R6b.M && R6b.M.avisos.some(x => /no tiene definidos los públicos/.test(x)) && R6b.M.anuncios.every(a => a.rol === null), 'rol: si todo viene unknown, se avisa que la cuenta no tiene definidos los públicos');
+  ok(R6b.M && R6b.M.avisos.some(x => /no clasificó el público|no separa público/.test(x)) && R6b.M.anuncios.every(a => a.rol === null), 'rol: si todo viene unknown, se avisa que la cuenta no tiene definidos los públicos');
 
   // 7) Escalar pide llegar a la vara absoluta.
   const esc = armarDatos({ cambios: { 'Frío Rinde': '2026-12-01' }, conjuntos: [{ n: 'Frío Rinde', funcion: 'frio', ads: fillers('r', 4, [100, 10, 450]) }, { n: 'Tibio Flojo', funcion: 'tibio', publico: 'rmk_web', ads: fillers('t', 4, [100, 10, 250]) }] });
