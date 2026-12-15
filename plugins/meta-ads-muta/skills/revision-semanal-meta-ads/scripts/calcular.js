@@ -187,6 +187,37 @@ function rolDe(a, f) {
   const hace = f === 'frio' && rc && rc.definido && conocido > rc.conocido + RA.rol_margen_publico_conocido;
   return { rol: hace ? 'remarketing_en_conjunto_frio' : null, publicos: pct, pct_conocido: conocido, pct_conocido_conjunto: rc?.conocido ?? null, nota: null };
 }
+// ---------- video y relevancia: dato para leer el anuncio y decidir qué iterar. No toca estados, vara ni acciones ----------
+const RV = R.video || { min_reproducciones: 1000, min_reproducciones_por_impresion: 0.5, min_videos_cuenta: 3, diferencia_relevante: 0.25 };
+const tasasVideo = x => {
+  if (!x || !x.plays || !x.impr || x.plays < RV.min_reproducciones || x.plays / x.impr < RV.min_reproducciones_por_impresion) return null;
+  const t = y => y != null ? y / x.plays : null;
+  return { reproducciones: x.plays, llegan_25: t(x.p25), llegan_50: t(x.p50), terminan: t(x.p100), sostiene: x.p25 ? (x.p100 || 0) / x.p25 : null, segundos: x.seg || null };
+};
+const mediana = xs => { const s = xs.filter(y => y != null).sort((a, b) => a - b); if (!s.length) return null; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const tvCuenta = d.anuncios.map(a => tasasVideo(a.video)).filter(Boolean);
+const refVideo = tvCuenta.length >= RV.min_videos_cuenta ? { videos: tvCuenta.length, llegan_25: mediana(tvCuenta.map(x => x.llegan_25)), sostiene: mediana(tvCuenta.map(x => x.sostiene)), terminan: mediana(tvCuenta.map(x => x.terminan)), segundos: mediana(tvCuenta.map(x => x.segundos)) } : null;
+const LECTURA_VIDEO = {
+  gancho: 'Se cae al principio: llega al 25% menos gente que en el resto de los videos de la cuenta. Iterar el gancho y dejar el resto.',
+  desarrollo: 'Engancha, pero de los que llegan al 25% terminan menos que en el resto de la cuenta. Iterar el desarrollo.',
+  oferta: 'Lo miran como al resto de los videos de la cuenta, pero hace menos clic que su segmento: revisar la oferta o el llamado a la acción.'
+};
+const videoYRelevancia = (a, ctr, ctrRef) => {
+  const t = tasasVideo(a.video);
+  const rk = Object.fromEntries(Object.entries(a.video?.rk || {}).filter(([, x]) => x && x !== 'UNKNOWN'));
+  let lectura = null;
+  if (t && refVideo) {
+    const bajo = (x, ref) => x != null && ref ? x < ref * (1 - RV.diferencia_relevante) : false;
+    if (bajo(t.llegan_25, refVideo.llegan_25)) lectura = 'gancho';
+    else if (bajo(t.sostiene, refVideo.sostiene)) lectura = 'desarrollo';
+    else if (bajo(ctr, ctrRef)) lectura = 'oferta';
+  }
+  return {
+    video: t ? { ...t, lectura, lectura_texto: lectura ? LECTURA_VIDEO[lectura] : null } : null,
+    relevancia: Object.keys(rk).length ? rk : null,
+    relevancia_baja: Object.entries(rk).filter(([, x]) => /^BELOW_AVERAGE/.test(x)).map(([k]) => k)
+  };
+};
 const anuncios = d.anuncios.map(a => {
   const f = funcion(a.conjunto);
   // Vara del anuncio: la de su segmento; si pesa mucho en él, la del resto del segmento (sin él), salvo que haya CPA objetivo.
@@ -292,7 +323,8 @@ const anuncios = d.anuncios.map(a => {
     s3: k3 && a.S3.spend ? { spend: a.S3.spend, pur: a.S3.pur, cpa: k3.cpa, roas: k3.roas, ctr: k3.ctr } : null,
     bajo_vara_absoluta, estado, etiqueta: ETQ[estado], motivo, capilla_tipo, abre_mercado, etiquetas: abre_mercado ? ['Abre mercado'] : [],
     reparto_publico: rol.publicos, pct_publico_conocido: rol.pct_conocido ?? null, pct_publico_conocido_conjunto: rol.pct_conocido_conjunto ?? null,
-    rol: rol.rol, rol_texto: rol.rol ? 'Hace remarketing dentro de un conjunto frío' : null, rol_nota: rol.nota
+    rol: rol.rol, rol_texto: rol.rol ? 'Hace remarketing dentro de un conjunto frío' : null, rol_nota: rol.nota,
+    ...videoYRelevancia(a, k.ctr, v.ctr)
   };
 });
 const porEstado = Object.fromEntries(Object.keys(ETQ).map(e => [e, anuncios.filter(a => a.estado === e).length]));
@@ -440,7 +472,7 @@ const vara_resumen = Object.fromEntries(Object.entries(vara).map(([f, v]) => [f,
 
 const metricas = {
   meta: { cuenta: d.cuenta_id ?? null, moneda: MON, simbolo: SIM, decimales: DEC, cliente: d.cliente, plataforma: d.plataforma, modo: d.modo, fecha: d.fecha_analisis, corte, ventanas: d.ventanas, generado: d.generado, objetivos: d.objetivos },
-  W, comp, segmentos_operativos: segOp, segmentos_comp: segComp, vara, vara_resumen, avisos, notas_estructura, corrida_anterior: prev ? { ruta: prev.ruta, fecha: prev.fecha, dias: prev.dias, aplicada: prevSirve } : null, segmentos_meta: segMeta, segmentos_meta_cuenta: segMetaK,
+  W, comp, segmentos_operativos: segOp, segmentos_comp: segComp, vara, vara_resumen, avisos, notas_estructura, corrida_anterior: prev ? { ruta: prev.ruta, fecha: prev.fecha, dias: prev.dias, aplicada: prevSirve } : null, segmentos_meta: segMeta, segmentos_meta_cuenta: segMetaK, video_cuenta: refVideo,
   semanas: ['S1', 'S2', 'S3', 'S4'].map(w => ({ id: w, desde: d.ventanas[w][0], hasta: d.ventanas[w][1], total: kpi(sum(Object.values(filas(w)))), conjuntos: Object.fromEntries(Object.entries(filas(w)).map(([n, r]) => [n, kpi(r)])), por_funcion: porFuncion(filas(w)) })),
   conjuntos: conj, apagados, sin_entrega: sinEntrega, mover, escalar, limite_presupuesto: lim, estructura, tipo_cambio_usd: tc,
   anuncios, anuncios_por_estado: porEstado, replicar, embudo, tienda, atribucion, cruce_ga4: cruceGA4, alertas, preguntas,
@@ -474,6 +506,15 @@ escalarSinFecha.forEach(n => L.push(`ESCALAR no propuesto en ${n}: llega a la va
 escalar.forEach(e => L.push(`ESCALAR: ${e.n} push ${p1(e.pct)} por ${e.dias} días (ROAS 14 d ${f2(e.roas14)}, frecuencia ${f2(e.freq30)} de ${e.cap})`));
 L.push(`Límite de cambio de presupuesto en ${d.plataforma}: ±${p1(lim)}`, '', 'ANUNCIOS POR ESTADO: ' + Object.entries(porEstado).filter(([, v]) => v).map(([k, v]) => `${ETQ[k]} ${v}`).join(' · '));
 ['techo_alto', 'ganador', 'ballena', 'fatigado', 'poda', 'decidir_a_mano', 'sin_traccion', 'embudo', 'capilla', 'sin_vara', 'guarderia', 'pausado'].forEach(e => { const l = anuncios.filter(a => a.estado === e).sort((a, b) => b.spend - a.spend); if (!l.length) return; L.push(`  ${ETQ[e].toUpperCase()}:`); l.slice(0, e === 'guarderia' ? 8 : 20).forEach(a => L.push(`    · ${a.n} {id ${a.id ?? 'sin id'}} [${a.conjunto}] gasto ${$(a.spend)} · ${a.pur} ${LEADS ? 'res.' : 'compras'} · CPA ${$(a.cpa)}${LEADS ? '' : ' · ROAS ' + f2(a.roas)} · ${a.dias} días · ${Math.round(a.pct_gasto_conjunto * 100)}% del gasto${a.pct_facturacion_conjunto != null ? ' y ' + Math.round(a.pct_facturacion_conjunto * 100) + '% de la facturación' : a.pct_resultados_conjunto != null ? ' y ' + Math.round(a.pct_resultados_conjunto * 100) + '% de los resultados' : ''} del conjunto${a.etiquetas.length ? ' · ' + a.etiquetas.join(', ') : ''}${a.rol_texto ? ' · ' + a.rol_texto : ''} · ${a.motivo}`)); if (l.length > (e === 'guarderia' ? 8 : 20)) L.push(`    … y ${l.length - (e === 'guarderia' ? 8 : 20)} más`); });
+const RK_TXT = { ABOVE_AVERAGE: 'arriba del promedio', AVERAGE: 'en el promedio', BELOW_AVERAGE_35: 'DEBAJO (35% más bajo)', BELOW_AVERAGE_20: 'DEBAJO (20% más bajo)', BELOW_AVERAGE_10: 'DEBAJO (10% más bajo)' };
+const RK_N = { calidad: 'calidad', interaccion: 'interacción', conversion: 'conversión' };
+const conVideo = anuncios.filter(a => a.video || a.relevancia_baja.length).sort((a, b) => b.spend - a.spend);
+if (conVideo.length) {
+  const pv = x => x == null ? '-' : Math.round(x * 100) + '%';
+  L.push('', 'VIDEO Y RELEVANCIA (dato para decidir qué iterar: no cambia estados ni acciones; se compara contra los videos de esta cuenta):');
+  L.push(refVideo ? `  Referencia de la cuenta (mediana de ${refVideo.videos} videos): llegan al 25% ${pv(refVideo.llegan_25)} · de esos terminan ${pv(refVideo.sostiene)} · ${refVideo.segundos ?? '-'} s promedio` : `  Menos de ${RV.min_videos_cuenta} videos con datos suficientes: se muestran los números sin lectura.`);
+  conVideo.slice(0, 20).forEach(a => L.push(`  · ${a.n} {id ${a.id ?? 'sin id'}} [${a.etiqueta}]` + (a.video ? ` llegan al 25% ${pv(a.video.llegan_25)} · terminan ${pv(a.video.sostiene)} de esos · ${a.video.segundos ?? '-'} s promedio` + (a.video.lectura ? ` → ${a.video.lectura_texto}` : '') : '') + (a.relevancia ? ` · relevancia de Meta: ${Object.entries(a.relevancia).map(([k, x]) => RK_N[k] + ' ' + (RK_TXT[x] || x)).join(', ')}` : '')));
+}
 if (replicar.length) L.push('REPLICAR: ' + replicar.map(r => `${r.anuncio} (${r.de} → ${r.a})`).join(' · '));
 if (cruceGA4) L.push('', `CRUCE CON GA4 (propiedad ${cruceGA4.propiedad}, ${LEADS ? 'evento ' + cruceGA4.evento : 'compras'} con pauta de Meta, 30 días): Meta ${n0(cruceGA4.meta_compras)} · GA4 ${n0(cruceGA4.ga4_compras)}${LEADS ? '' : ' (' + $g(cruceGA4.ga4_valor) + ')'} · brecha ${f2(cruceGA4.brecha)}× (30 días anteriores: ${f2(cruceGA4.brecha_prev)}×${cruceGA4.brecha_cambio != null ? ', ' + pc(cruceGA4.brecha_cambio) : ''}). GA4 atribuye por último clic y da menos que Meta: lo que importa es si la brecha crece.`, ...cruceGA4.detalle.slice(0, 5).map(x => `  GA4 ${x.campana} / ${x.contenido}: ${n0(x.o)}`));
 if (tienda) L.push('', `${tienda.origen === 'ga4' ? 'SITIO SEGÚN GA4 (compras de todas las fuentes)' : 'TIENDA (pedidos pagos online)'}: 30 d ${n0(tienda.ult30.o)} pedidos · ${$g(tienda.ult30.v)} · ticket ${$g(tienda.ult30.ticket)} | anterior ${n0(tienda.prev30.o)} · ${$g(tienda.prev30.v)} · ticket ${$g(tienda.prev30.ticket)}`, `  7 d ${n0(tienda.ult7.o)} pedidos · ${$g(tienda.ult7.v)} | anterior ${n0(tienda.prev7.o)} · ${$g(tienda.prev7.v)}`, `  ROAS de la tienda (venta online / gasto total en Meta): 30 d ${f2(atribucion.roas_tienda)} (antes ${f2(atribucion.roas_tienda_prev)}) · 7 d ${f2(atribucion.roas_tienda_7)} (antes ${f2(atribucion.roas_tienda_prev7)})`, `  Meta se atribuye ${n0(atribucion.meta_compras)} compras; UTM pagas de Meta ${n0(atribucion.utm_pedidos)} pedidos (${$g(atribucion.utm_valor)})`);

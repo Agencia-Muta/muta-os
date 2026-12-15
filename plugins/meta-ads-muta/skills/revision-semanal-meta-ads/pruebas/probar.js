@@ -355,7 +355,11 @@ function conector() {
   e('alcance-cuenta.json', [{ amount_spent: mny('2000'), reach: '20000', frequency: '2.5' }]);
   const adRows = dias.filter(f => f >= W.ult30[0]).flatMap(f => ADSD.map(a => ({ date_start: f, date_stop: f, ...metr(a.set === 0 ? 20 : 12, SETS[a.set].k), reach: '500', frequency: '1.2', id: a.id, name: a.name, adset_id: SETS[a.set].id, adset_name: SETS[a.set].name, campaign_id: SETS[a.set].camp, objective: 'OUTCOME_SALES', effective_status: 'ACTIVE' })));
   e('anuncios-diario.json', adRows);
-  e('anuncios-alcance.json', ADSD.map(a => ({ ...metr(a.set === 0 ? 600 : 360, SETS[a.set].k), reach: '4000', frequency: '1.6', id: a.id, name: a.name, adset_id: SETS[a.set].id, adset_name: SETS[a.set].name, campaign_id: SETS[a.set].camp, objective: 'OUTCOME_SALES', creative_id: 'c' + a.id })));
+  const alcRows = ADSD.map(a => ({ ...metr(a.set === 0 ? 600 : 360, SETS[a.set].k), reach: '4000', frequency: '1.6', id: a.id, name: a.name, adset_id: SETS[a.set].id, adset_name: SETS[a.set].name, campaign_id: SETS[a.set].camp, objective: 'OUTCOME_SALES', creative_id: 'c' + a.id }));
+  // Video y relevancia (forma real del conector: números como texto, null si no hay, UNKNOWN si Meta no tiene ranking).
+  const vf = (plays, p25, p50, p100, seg, q, en, cv) => ({ video_play_actions: plays, video_p25_watched_actions: p25, video_p50_watched_actions: p50, video_p75_watched_actions: null, video_p100_watched_actions: p100, video_thruplay_watched_actions: p100, video_avg_time_watched_actions: seg, quality_ranking: q, engagement_rate_ranking: en, conversion_rate_ranking: cv });
+  const VID = { 1011: vf('170000', '90000', '50000', '20000', '6', 'ABOVE_AVERAGE', 'AVERAGE', 'AVERAGE'), 1012: vf('170000', '25000', '15000', '8000', '2', 'BELOW_AVERAGE_35', 'UNKNOWN', 'AVERAGE'), 1031: vf('100000', '50000', '30000', '18000', '5', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN'), 1021: vf('300', '20', '10', null, '1', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN') };
+  e('anuncios-alcance.json', alcRows.map(r => ({ ...r, ...VID[r.id] })));
   const segRows = () => SETS.flatMap(s => [['prospecting', 0.6], ['engaged', 0.3], ['existing', 0.1]].map(([seg, p]) => ({ user_segment_key: seg, ...metr(40 * 30 * p * (s.k === 2 ? 0.3 : 1), s.k), reach: '3000', frequency: '1.4', id: s.id, name: s.name, campaign_id: s.camp, optimization_goal: s.goal })));
   e('segmentos-ult30.json', segRows()); e('segmentos-S4.json', segRows());
   e('anuncios-segmentos-ult30.json', ADSD.flatMap(a => [['prospecting', 0.2], ['engaged', 0.5], ['existing', 0.3]].map(([seg, p]) => ({ user_segment_key: seg, amount_spent: mny((a.set === 0 ? 600 : 360) * p), id: a.id, name: a.name, adset_id: SETS[a.set].id, adset_name: SETS[a.set].name, campaign_id: SETS[a.set].camp, objective: 'OUTCOME_SALES' }))));
@@ -399,6 +403,14 @@ function conector() {
   ok(cerca(ad1.reparto_publico.nuevo, 120, 0.5) && cerca(ad1.reparto_publico.activo, 300, 0.5) && cerca(ad1.reparto_publico.actuales, 180, 0.5), 'conector: cada anuncio trae el reparto de su gasto por público');
   const k = correr('calcular.js', dir);
   const M = k.code ? null : leerM(dir);
+  // Video y relevancia: dato para leer el anuncio. Lectura contra la mediana de la cuenta, UNKNOWN no se muestra, y los estados dan igual sin esos campos.
+  const av = M && Object.fromEntries(M.anuncios.map(a => [a.id, a]));
+  ok(av && M.video_cuenta?.videos === 3 && av['1012'].video?.lectura === 'gancho' && av['1011'].video?.lectura === 'desarrollo' && av['1012'].relevancia?.calidad === 'BELOW_AVERAGE_35' && !('interaccion' in (av['1012'].relevancia || {})) && av['1012'].relevancia_baja.join() === 'calidad' && av['1031'].relevancia === null && /VIDEO Y RELEVANCIA/.test(fs.readFileSync(path.join(dir, 'resumen.txt'), 'utf8')), `video: gancho y desarrollo contra la mediana de la cuenta, rankings sin UNKNOWN (${JSON.stringify(av && av['1012'].video)})`);
+  const dirSV = path.join(BASE, 'conector-sin-video'); fs.rmSync(dirSV, { recursive: true, force: true }); fs.cpSync(dir, dirSV, { recursive: true });
+  fs.writeFileSync(path.join(dirSV, 'conector', 'anuncios-alcance.json'), ENV(alcRows));
+  const svOk = correr('convertir.js', dirSV).code === 0 && correr('armar.js', dirSV).code === 0 && correr('calcular.js', dirSV).code === 0;
+  const MSV = svOk ? leerM(dirSV) : null;
+  ok(MSV && MSV.video_cuenta === null && MSV.anuncios.every(a => a.video === null && a.relevancia === null) && JSON.stringify(MSV.anuncios.map(a => [a.id, a.estado, a.motivo])) === JSON.stringify(M.anuncios.map(a => [a.id, a.estado, a.motivo])) && JSON.stringify(MSV.alertas) === JSON.stringify(M.alertas), 'video: sin los campos de video el circuito corre igual y los estados, motivos y alertas no cambian (es dato, no regla)');
   ok(k.code === 0 && M.conjuntos.find(c => c.id === '101').aprendizaje === 'limitado' && M.conjuntos.find(c => c.id === '103').aprendizaje === 'en_aprendizaje' && M.conjuntos.find(c => c.id === '103').no_tocar === true && M.notas_estructura.length === 1 && M.anuncios.find(a => a.id === '1011').rol === 'remarketing_en_conjunto_frio', 'conector: de punta a punta, aprendizaje limitado a notas, en aprendizaje no_tocar y rol por anuncio');
 
   // La brecha y su tendencia: Meta atribuye más que GA4 en los dos períodos (brecha pareja) y no es alerta; si la brecha crece, sí.

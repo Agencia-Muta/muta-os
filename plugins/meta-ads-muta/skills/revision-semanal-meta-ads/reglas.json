@@ -126,5 +126,12 @@
    "CONVERSATIONS",
    "QUALITY_CALL"
   ]
+ },
+ "video": {
+  "min_reproducciones": 1000,
+  "min_reproducciones_por_impresion": 0.5,
+  "min_videos_cuenta": 3,
+  "diferencia_relevante": 0.25,
+  "_porque": "Dato para leer el anuncio y decidir qué iterar (gancho, desarrollo u oferta), nunca para apagar ni sostener: no cambia el estado, la vara ni las acciones. Se compara contra la mediana de los videos de la misma cuenta y no contra benchmarks de mercado (sin fuente). Cuenta como video si las reproducciones son al menos la mitad de las impresiones (una placa con un elemento animado da pocas) y pasan el mínimo. Gancho = de los que reproducen, cuántos llegan al 25%; desarrollo = de los que llegan al 25%, cuántos terminan. El 25% depende del largo del video: se muestra al lado el tiempo promedio de reproducción. El conector no trae vistas de 3 segundos por anuncio."
  }
 }

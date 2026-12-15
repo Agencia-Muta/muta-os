@@ -25,7 +25,10 @@ const M = modo === 'leads' ? M_CONECTOR.leads(cfg.resultado) : M_CONECTOR.ecomme
 const ALCANCE = ['amount_spent', 'reach', 'frequency'];
 const SET_INFO = ['id', 'name', 'campaign_id', 'campaign_name', 'optimization_goal', 'learning_stage_info', 'effective_status', 'daily_budget', 'lifetime_budget'];
 const AD_INFO = ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'effective_status'];
-const AD_ALCANCE = ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'creative_id', ...ALCANCE];
+// Retención de video y rankings de relevancia de Meta, por anuncio: dato para leer el anuncio y decidir qué iterar (no cambia estados).
+// El conector no trae vistas de 3 segundos por anuncio (solo por conjunto) y las de 2 segundos continuos vuelven vacías: se usan los cuartiles.
+const AD_VIDEO = ['impressions', 'video_play_actions', 'video_p25_watched_actions', 'video_p50_watched_actions', 'video_p75_watched_actions', 'video_p100_watched_actions', 'video_thruplay_watched_actions', 'video_avg_time_watched_actions', 'quality_ranking', 'engagement_rate_ranking', 'conversion_rate_ranking'];
+const AD_ALCANCE = ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'creative_id', ...ALCANCE, ...AD_VIDEO];
 const rango = ([since, until]) => ({ since, until });
 const q = (archivo, level, fields, [since, until], extra = {}) => ({ archivo, herramienta: 'ads_get_ad_entities', ad_account_id: cuenta, level, fields, time_range: rango([since, until]), ...extra });
 
@@ -35,7 +38,7 @@ const C = [
   ...['ult30', 'prev30', 'S4', 'S3'].map(w => q(`alcance-${w}.json`, 'adset', ['id', 'name', 'campaign_id', ...ALCANCE], W[w], { nota: 'Sin time_increment: el alcance no se puede sumar entre días.' })),
   q('alcance-cuenta.json', 'ad_account', ALCANCE, W.ult30),
   q('anuncios-diario.json', 'ad', [...AD_INFO, ...M], W.ult30, { time_increment: '1' }),
-  q('anuncios-alcance.json', 'ad', AD_ALCANCE, W.ult30, { nota: 'Sin time_increment. Trae creative_id: de ahí salen las miniaturas.' }),
+  q('anuncios-alcance.json', 'ad', AD_ALCANCE, W.ult30, { nota: 'Sin time_increment. Trae creative_id (de ahí salen las miniaturas), la retención de video y los rankings de relevancia.' }),
   q('segmentos-ult30.json', 'adset', ['id', 'name', 'campaign_id', 'optimization_goal', ...M, 'reach', 'frequency'], W.ult30, { breakdowns: ['user_segment_key'] }),
   q('segmentos-S4.json', 'adset', ['id', 'name', 'campaign_id', 'optimization_goal', ...M, 'reach', 'frequency'], W.S4, { breakdowns: ['user_segment_key'] }),
   q('anuncios-segmentos-ult30.json', 'ad', ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'amount_spent'], W.ult30, { breakdowns: ['user_segment_key'], nota: 'Para saber a qué público le gasta cada anuncio.' })

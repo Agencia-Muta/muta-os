@@ -65,6 +65,18 @@ Se evalúa en este orden y el primero que corresponde manda:
 
 **Llegar a la vara.** Un conjunto llega a la vara cuando tiene resultados con un CPA o costo por resultado aceptable, o dentro del rango de retorno del cliente: es una vara absoluta (CPA objetivo, ROAS de equilibrio o el piso general) y no el promedio del segmento. Sin dato de objetivo (clientes potenciales sin costo por resultado objetivo), el conjunto se trata como uno que funciona y no se propone escalar.
 
+### Video y relevancia: dato para decidir qué iterar (Muta)
+
+No cambia ningún estado, la vara ni los frenos: un video que retiene poco y vende se sostiene, y uno que retiene mucho y no vende no se salva. Sirve para la parte de la acción que dice *qué* cambiar: en un anuncio que se renueva, en uno que vende pero podría rendir más, o para decidir qué ángulo volver a probar y cuál descartar.
+
+- **Contra qué se compara:** la mediana de los videos de la misma cuenta en 30 días, nunca benchmarks de mercado. Con menos de 3 videos con datos suficientes, se muestran los números sin lectura.
+- **Gancho:** de los que reproducen el video, cuántos llegan al 25%. Si está claramente debajo de la cuenta, iterar los primeros segundos y dejar el resto.
+- **Desarrollo:** de los que llegan al 25%, cuántos terminan. Si engancha pero se cae, iterar el medio.
+- **Oferta:** si retiene como el resto pero hace menos clic que su segmento, el problema está en la oferta o el llamado a la acción, no en el video.
+- **Largo del video:** el 25% de un video de 8 segundos son 2 segundos, y el de uno de 40 son 10. Por eso va al lado el tiempo promedio de reproducción: comparar videos de largo parecido.
+- **Relevancia de Meta** (calidad, interacción y conversión, frente a anuncios que compiten por el mismo público): se muestra solo cuando Meta la informa. "Debajo del promedio" en calidad o interacción con la frecuencia subiendo es una señal temprana de fatiga para mirar, no para apagar.
+- **Lo que no hay:** el conector no trae vistas de 3 segundos por anuncio (solo por conjunto) y las de 2 segundos continuos vuelven vacías; el gancho se mide con el 25%.
+
 ## 4. Métricas clave (siempre según el público al que se apunta)
 
 - Costo por clic (CPC)

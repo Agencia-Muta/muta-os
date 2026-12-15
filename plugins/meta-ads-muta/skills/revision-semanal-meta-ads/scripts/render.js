@@ -143,13 +143,24 @@ const claseMini = {}, cssMini = [];
 Object.entries(MINI).forEach(([id, data]) => { let k = cssMini.findIndex(x => x === data); if (k < 0) { cssMini.push(data); k = cssMini.length - 1; } claseMini[id] = 'm' + k; });
 const thumb = (a, chico) => claseMini[a.id] ? `<div class="th ${claseMini[a.id]}${chico ? ' chico' : ''}" role="img" aria-label="${esc(limpio(a.n))}"></div>` : `<div class="th sin${chico ? ' chico' : ''}">${chico ? '' : 'Sin imagen'}</div>`;
 const vsSeg = a => { const v = M.vara[a.funcion]; return v?.cpa && a.cpa ? a.cpa / v.cpa - 1 : null; };
+// Video y relevancia: dato para leer el anuncio (qué iterar), no cambia el estado.
+const RK_R = { ABOVE_AVERAGE: 'arriba del promedio', AVERAGE: 'en el promedio', BELOW_AVERAGE_35: 'debajo del promedio', BELOW_AVERAGE_20: 'debajo del promedio', BELOW_AVERAGE_10: 'debajo del promedio' };
+const RK_NR = { calidad: 'calidad', interaccion: 'interacción', conversion: 'conversión' };
+const videoTxt = a => {
+  const v = a.video, rk = a.relevancia;
+  if (!v && !rk) return '';
+  const p = x => x == null ? '-' : Math.round(x * 100) + '%';
+  const vt = v ? `<b>Video:</b> llega al 25% el ${p(v.llegan_25)} · de esos termina el ${p(v.sostiene)} · ${v.segundos ?? '-'} s promedio.${v.lectura_texto ? ' ' + esc(v.lectura_texto) : ''}` : '';
+  const rt = rk ? `<b>Relevancia de Meta:</b> ${Object.entries(rk).map(([k, x]) => RK_NR[k] + ' ' + (RK_R[x] || x)).join(', ')}.` : '';
+  return `<p class="mot">${[vt, rt].filter(Boolean).join(' ')}</p>`;
+};
 function card(a) {
   const d = vsSeg(a);
   const m = LEADS
     ? [['Inversión', money(a.spend)], [RES, fmtN(a.pur)], ['Costo/res.', money(a.cpa) + (d != null ? ` <em class="${d < 0 ? 'up' : 'dn'}">${d < 0 ? '' : '+'}${pct(d, 0)}</em>` : '')], ['CTR', pct(a.ctr, 2)], ['CPC', money(a.cpc)], ['Frecuencia', a.freq30 ? f2(a.freq30) : '-']]
     : [['Inversión', money(a.spend)], ['Compras', fmtN(a.pur)], ['CPA', money(a.cpa) + (d != null ? ` <em class="${d < 0 ? 'up' : 'dn'}">${d < 0 ? '' : '+'}${pct(d, 0)}</em>` : '')], ['ROAS', a.pur ? f2(a.roas) : '-'], ['CTR', pct(a.ctr, 2)], ['C/carrito', money(a.c_atc)], ['Ticket', money(a.ticket)], ['Frecuencia', a.freq30 ? f2(a.freq30) : '-']];
   const s4 = a.s4 ? `Última semana: ${money(a.s4.spend)} · ${fmtN(a.s4.pur)} ${LEADS ? 'res.' : 'compras'}${!LEADS && a.s4.pur ? ' · ROAS ' + f2(a.s4.roas) : ''}` : 'Sin gasto la última semana';
-  return `<article class="ad">${thumb(a)}<div class="adb"><div class="adh"><span class="bdg e-${a.estado}">${esc(a.etiqueta)}</span><span class="dd">${a.dias} días</span></div><h4 title="${esc(a.n)}">${esc(limpio(a.n))}</h4><p class="cj">${esc(a.conjunto)} · ${NF[a.funcion]}</p><dl>${m.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="mot">${esc(a.motivo)}</p>${a.estado === 'decidir_a_mano' ? `<p class="mot"><b>Peso en el conjunto:</b> ${pct(a.pct_gasto_conjunto ?? a.share, 0)} del gasto${a.pct_facturacion_conjunto != null ? ` y ${pct(a.pct_facturacion_conjunto, 0)} de la facturación` : a.pct_resultados_conjunto != null ? ` y ${pct(a.pct_resultados_conjunto, 0)} de los resultados` : ''}.</p>` : ''}${a.rol_texto ? `<p class="mot"><b>Rol:</b> ${esc(a.rol_texto)}</p>` : ''}<p class="s4">${s4}</p></div></article>`;
+  return `<article class="ad">${thumb(a)}<div class="adb"><div class="adh"><span class="bdg e-${a.estado}">${esc(a.etiqueta)}</span><span class="dd">${a.dias} días</span></div><h4 title="${esc(a.n)}">${esc(limpio(a.n))}</h4><p class="cj">${esc(a.conjunto)} · ${NF[a.funcion]}</p><dl>${m.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="mot">${esc(a.motivo)}</p>${a.estado === 'decidir_a_mano' ? `<p class="mot"><b>Peso en el conjunto:</b> ${pct(a.pct_gasto_conjunto ?? a.share, 0)} del gasto${a.pct_facturacion_conjunto != null ? ` y ${pct(a.pct_facturacion_conjunto, 0)} de la facturación` : a.pct_resultados_conjunto != null ? ` y ${pct(a.pct_resultados_conjunto, 0)} de los resultados` : ''}.</p>` : ''}${a.rol_texto ? `<p class="mot"><b>Rol:</b> ${esc(a.rol_texto)}</p>` : ''}${videoTxt(a)}<p class="s4">${s4}</p></div></article>`;
 }
 const GRUPOS = [
   ['techo_alto', 'Techos altos', 'Anuncios de frío con volumen, CPA debajo del promedio del segmento y ticket sano: las máquinas de escalar.'],

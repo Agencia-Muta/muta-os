@@ -147,7 +147,9 @@ crudo('anuncios-diario.json').forEach(r => {
 // Reparto del gasto de cada anuncio por público de Meta (nuevo / activo / actuales / sin clasificar), si vino el desglose.
 const repAd = {};
 (crudo('anuncios-segmentos-ult30.json') || []).forEach(r => { const o = repAd[r[2]] ||= {}; const k = SEG[r[3]] || 'sin_clasificar'; o[k] = (o[k] || 0) + num(r[4]); });
-const anuncios = Object.values(ads).filter(a => a.ult30.spend > 0).map(a => ({ ...a, reparto_publico: repAd[a.id] || null, imagen_url: info[a.id]?.img || null, reach30: info[a.id]?.reach || null, freq30: info[a.id]?.freq || null }));
+// Retención de video y rankings de relevancia por anuncio (opcional: crudos viejos no lo traen).
+const vid = {}; (crudo('anuncios-video.json') || []).forEach(v => { if (v && v.id) vid[v.id] = v; });
+const anuncios = Object.values(ads).filter(a => a.ult30.spend > 0).map(a => ({ ...a, video: vid[a.id] || null, reparto_publico: repAd[a.id] || null, imagen_url: info[a.id]?.img || null, reach30: info[a.id]?.reach || null, freq30: info[a.id]?.freq || null }));
 
 // 5) Segmentos de público de Meta por conjunto (ult30 y última semana).
 const segs = rows => { const o = {}; rows.forEach(r => { const ks = claveSet(r, 3 + NM + 2, 1); if (!okObj(r[0]) || !K(ks)) return; const m = met(r.slice(3)); const n = NM; const g = SEG[r[2]] || 'sin_clasificar'; const x = sumarA((o[K(ks)] ||= {})[g] ||= {}, m); x.reach = num(r[3 + n]); x.freq = num(r[4 + n]); }); return o; };

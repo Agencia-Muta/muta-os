@@ -40,6 +40,7 @@ const LECTORES = {
         segmento: e.user_segment_key ?? null, m, reach: numC(e.reach), freq: numC(e.frequency),
         moneda: e.amount_spent && typeof e.amount_spent === 'object' ? (e.amount_spent.unit || null) : null,
         presu_dia: dinero(e.daily_budget, 'daily_budget'), presu_vit: dinero(e.lifetime_budget, 'lifetime_budget'),
+        video: ('video_play_actions' in e || 'quality_ranking' in e) ? { plays: numC(e.video_play_actions), p25: e.video_p25_watched_actions == null ? null : numC(e.video_p25_watched_actions), p50: e.video_p50_watched_actions == null ? null : numC(e.video_p50_watched_actions), p75: e.video_p75_watched_actions == null ? null : numC(e.video_p75_watched_actions), p100: e.video_p100_watched_actions == null ? null : numC(e.video_p100_watched_actions), thru: e.video_thruplay_watched_actions == null ? null : numC(e.video_thruplay_watched_actions), seg: e.video_avg_time_watched_actions == null ? null : numC(e.video_avg_time_watched_actions), rk: { calidad: e.quality_ranking ?? null, interaccion: e.engagement_rate_ranking ?? null, conversion: e.conversion_rate_ranking ?? null } } : null,
         tiene_resultado: modo === 'leads' ? e[cfg.resultado] !== undefined : tieneCompra(e), campos: Object.keys(e)
       };
     });
@@ -112,6 +113,10 @@ fs.readdirSync(carpetaFuente).filter(f => /^creativos-t\d+\.json$/.test(f)).forE
 const adsAlc = leer('anuncios-alcance.json');
 g('anuncios-info.json', adsAlc.map(r => [obj(r), r.set, r.id, r.nombre, (r.creativo && thumbs[String(r.creativo)]) || null, r.m[0], r.reach, r.freq, { s: r.set_id }]));
 n.con_miniatura = adsAlc.filter(r => r.creativo && thumbs[String(r.creativo)]).length;
+// Retención de video y rankings: opcionales. Una respuesta vieja sin esos campos deja la lista vacía y el informe sale sin ese dato.
+const vids = adsAlc.filter(r => r.video).map(r => ({ id: r.id, impr: r.m[1], ...r.video }));
+g('anuncios-video.json', vids);
+n.con_video = vids.filter(v => v.plays > 0).length;
 ['ult30', 'S4'].forEach(w => g(`segmentos-${w}.json`, leer(`segmentos-${w}.json`).map(r => [info[r.id]?.objetivo ?? obj(r), r.nombre, r.segmento || 'unknown', ...r.m, r.reach, r.freq, { s: r.id }])));
 g('anuncios-segmentos-ult30.json', leer('anuncios-segmentos-ult30.json').map(r => [obj(r), r.set, r.id, r.segmento || 'unknown', r.m[0], { s: r.set_id }]));
 
@@ -130,6 +135,6 @@ if (Q.ga4) {
 }
 const sinSeg = leer('segmentos-ult30.json').every(r => !r.segmento);
 console.log(`OK crudo/ desde conector/ · ${n.conjuntos_dia} filas conjunto-día · ${n.anuncios_dia} filas anuncio-día · ${Object.keys(info).length} conjuntos`);
-console.log(`Miniaturas: ${n.con_miniatura}/${adsAlc.length} anuncios con imagen` + (n.con_miniatura ? '' : ' (sin conector/creativos-t*.json el informe sale sin imágenes)') + (Q.ga4 ? ` · GA4: ${n.ga4} filas diarias` : ' · sin GA4: el cruce se saltea'));
+console.log(`Miniaturas: ${n.con_miniatura}/${adsAlc.length} anuncios con imagen · ${n.con_video} con datos de video` + (n.con_miniatura ? '' : ' (sin conector/creativos-t*.json el informe sale sin imágenes)') + (Q.ga4 ? ` · GA4: ${n.ga4} filas diarias` : ' · sin GA4: el cruce se saltea'));
 if (n.sin_goal) console.log(`AVISO: ${n.sin_goal} conjunto(s) sin optimization_goal: la función se propone por el nombre, como antes.`);
 if (sinSeg) console.log('AVISO: el conector no devolvió user_segment_key: la función de los conjuntos y el rol de cada anuncio quedan sin el dato de público.');
