@@ -52,7 +52,7 @@ filasDiario.forEach(r => {
 });
 // Para una fila de otra tabla: su clave por ID; sin ID, por nombre si es único. Un nombre repetido sin ID es ambiguo y frena.
 const claveSet = (r, L, i) => {
-  const t = trail(r, L); if (t?.s != null && REG[String(t.s)]) return String(t.s);
+  const t = trail(r, L); if (t?.s != null) return REG[String(t.s)] ? String(t.s) : null; // con ID no hay ambigüedad: si no está en la diaria, no entra
   const ks = POR_NOMBRE[r[i]] || [];
   if (ks.length > 1) { console.error(`El conjunto "${r[i]}" aparece en más de una campaña y esta tabla del crudo no trae su ID: no se puede saber de cuál es cada fila. Volver a correr convertir.js desde conector/.`); process.exit(1); }
   return ks[0] ?? null;
