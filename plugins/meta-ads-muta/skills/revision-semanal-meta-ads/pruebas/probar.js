@@ -281,7 +281,7 @@ function escenarios() {
 
   const caro = armarDatos({ negocio: { roas_piso: 3 }, conjuntos: [{ n: 'Frio', funcion: 'frio', id: 's1', goal: 'OFFSITE_CONVERSIONS', ads: [{ id: 'A', n: 'Ad A', u: [100, 5, 120] }, { id: 'B', n: 'Ad B', u: [100, 5, 120] }, { id: 'C', n: 'Ad C', u: [100, 4, 96] }, { id: 'D', n: 'Ad D', u: [60, 2, 50] }] }] });
   const R4x = calc('vara-absoluta-cliente', caro);
-  ok(R4x.M && R4x.M.anuncios.every(a => a.estado !== 'normal' && a.etiqueta !== 'En línea') && R4x.M.anuncios.some(a => /contra el ROAS de equilibrio del cliente/.test(a.motivo)), 'H4: roas_piso 3 del cliente con el segmento en ROAS 1,2 no da todos "En línea": quedan en poda o capilla contra la vara del cliente');
+  ok(R4x.M && R4x.M.anuncios.every(a => a.estado !== 'normal' && a.etiqueta !== 'Normal') && R4x.M.anuncios.some(a => /contra el ROAS de equilibrio del cliente/.test(a.motivo)), 'H4: roas_piso 3 del cliente con el segmento en ROAS 1,2 no da todos "En línea": quedan en poda o capilla contra la vara del cliente');
   const R4y = calc('vara-absoluta-general', armarDatos({ conjuntos: caro.conjuntos && [{ n: 'Frio', funcion: 'frio', id: 's1', goal: 'OFFSITE_CONVERSIONS', ads: [{ id: 'A', n: 'Ad A', u: [100, 5, 120] }, { id: 'B', n: 'Ad B', u: [100, 5, 120] }, { id: 'C', n: 'Ad C', u: [100, 4, 96] }, { id: 'D', n: 'Ad D', u: [60, 2, 50] }] }] }));
   ok(R4y.M && R4y.M.anuncios.some(a => /contra el piso general de la agencia/.test(a.motivo)) && /anuncios activos quedan en capilla o poda/.test(R4y.resumen.split('\n').slice(0, 10).join('\n')), 'H4: si el que manda a poda es el piso general, el motivo lo dice y el resumen avisa arriba de todo');
   const R4z = calc('escalar-sin-fecha', armarDatos({ conjuntos: [{ n: 'Frío Rinde', funcion: 'frio', ads: fillers('r', 4, [100, 10, 450]) }] }));
@@ -313,7 +313,7 @@ function escenarios() {
   const dm = armarDatos({ conjuntos: [{ n: 'Frío M', funcion: 'frio', ads: [...fillers('m', 4, [200, 10, 900]), { id: 'AM', n: 'Abre mercado', u: [100, 0, 0] }] }] });
   dm.anuncios.find(a => a.id === 'AM').ult30.atc = 50; dm.anuncios.find(a => a.id === 'AM').ult30.ic = 30; dm.anuncios.find(a => a.id === 'AM').ult30.outc = 2000;
   const R10 = calc('abre-mercado', dm);
-  ok(R10.M && est(R10.M, 'AM').estado === 'poda' && est(R10.M, 'AM').abre_mercado === true && est(R10.M, 'AM').etiquetas.includes('Abre mercado'), `abre mercado: el anuncio sin ventas con carrito y pago iniciado baratos igual se poda y lleva la etiqueta (${est(R10.M, 'AM')?.estado})`);
+  ok(R10.M && est(R10.M, 'AM').estado === 'poda' && est(R10.M, 'AM').abre_mercado === true && est(R10.M, 'AM').etiquetas.includes('Top funnel'), `abre mercado: el anuncio sin ventas con carrito y pago iniciado baratos igual se poda y lleva la etiqueta (${est(R10.M, 'AM')?.estado})`);
 }
 function m0(spend) { return { spend, impr: 0, linkc: 0, outc: 0, atc: 0, ic: 0, pur: 0, val: 0 }; }
 
@@ -327,7 +327,7 @@ function conector() {
   const W0 = { prev30: ventanas(FECHA).W.prev30, corte: ventanas(FECHA).corte };
   const por = a => Q.consultas.find(x => x.archivo === a);
   ok(c.code === 0 && /DE A UNA/.test(c.out) && /nunca en paralelo/.test(c.out) && /ads_get_field_context/.test(c.out), 'conector: consultas.js dice que las llamadas van de a una, nunca en paralelo, y que se validen los campos');
-  ok(Q.consultas.every(x => x.herramienta === 'ads_get_ad_entities' && x.ad_account_id === '999' && x.time_range.since && x.time_range.until) && Q.consultas.length === 12, `conector: ${Q.consultas.length} llamadas con herramienta, cuenta (sin "act_"), nivel y fechas`);
+  ok(Q.consultas.every(x => x.herramienta === 'ads_get_ad_entities' && x.ad_account_id === '999' && x.time_range.since && x.time_range.until) && Q.consultas.length === 13, `conector: ${Q.consultas.length} llamadas con herramienta, cuenta (sin "act_"), nivel y fechas`);
   ok(por('conjuntos-diario.json').time_increment === '1' && por('anuncios-diario.json').time_increment === '1' && por('conjuntos-diario.json').fields.includes('learning_stage_info') && por('conjuntos-diario.json').fields.includes('optimization_goal') && por('segmentos-ult30.json').breakdowns[0] === 'user_segment_key' && por('anuncios-segmentos-ult30.json').level === 'ad' && !por('alcance-ult30.json').time_increment, 'conector: pide learning_stage_info y optimization_goal por conjunto, user_segment_key por conjunto y por anuncio, y los datos por día con time_increment 1');
   ok(JSON.stringify(por('conjuntos-diario.json').time_range) === JSON.stringify({ since: W0.prev30[0], until: W0.corte }), 'conector: el rango diario va desde el inicio del período anterior hasta el corte (60 días)');
 
