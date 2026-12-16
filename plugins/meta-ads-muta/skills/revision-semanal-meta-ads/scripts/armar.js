@@ -114,7 +114,7 @@ nombresSet.forEach(k => {
 if (!cfg.conjuntos_confirmados) {
   fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
   console.error(`Propuse la función de ${nuevos.length} conjunto(s) en config.json:`);
-  nombresSet.forEach(k => { const c = cfgDe(k); console.error(`  · ${etiqueta[k]} → ${c.funcion}${c.publico ? ' (' + c.publico + ')' : ''} · ${c._por_que || ''}`); });
+  nombresSet.forEach(k => { const c = cfgDe(k), ap = infoDe(k)?.apunta; console.error(`  · ${etiqueta[k]} → ${c.funcion}${c.publico ? ' (' + c.publico + ')' : ''} · ${c._por_que || ''}${ap ? `\n      apunta a: ${ap}` : ''}`); });
   console.error('Revisalas (funcion: frio | tibio | caliente | excluir; publico: rmk_web | rmk_redes | existing), poné "conjuntos_confirmados": true y volvé a correr.');
   process.exit(3);
 }
@@ -204,7 +204,7 @@ const datos = {
   // Fecha del último cambio de presupuesto por conjunto. En config puede ir por ID, nombre o nombre corto.
   ultimo_cambio_presupuesto: Object.fromEntries(Object.entries(cfg.ultimo_cambio_presupuesto || {}).map(([k0, v]) => { const kk = Object.keys(C).find(x => x === k0 || (cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0) && true); return [kk ? K(kk) : k0, v]; })),
   conjuntos: Object.fromEntries(Object.entries(C).map(([k, c]) => { const i = infoDe(k) || {}; const pc = i.presupuesto_conjunto_dia > 0 ? { presupuesto_en: 'conjunto', presupuesto_dia: i.presupuesto_conjunto_dia } : i.presupuesto_campana_dia > 0 ? { presupuesto_en: 'campaña', presupuesto_dia: i.presupuesto_campana_dia } : { presupuesto_en: null, presupuesto_dia: null };
-    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, optimization_goal: i.optimization_goal || null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
+    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
   bloques, anuncios, segmentos: { ult30: segs(segU30), S4: segs(crudo('segmentos-S4.json')) }, cuenta, tienda, ga4, aviso_ga4: avisoGA4
 };
 fs.writeFileSync(path.join(dir, 'datos.json'), JSON.stringify(datos, null, 1));

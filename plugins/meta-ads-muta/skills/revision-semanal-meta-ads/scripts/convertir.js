@@ -50,7 +50,7 @@ const leer = archivo => LECTORES.conector(archivo);
 
 // ---------- escritores ----------
 const g = (archivo, x) => fs.writeFileSync(path.join(carpetaCrudo, archivo), JSON.stringify(x));
-const faltan = Q.consultas.map(c => c.archivo).filter(f => !fs.existsSync(path.join(carpetaFuente, f)));
+const faltan = Q.consultas.filter(c => !c.opcional).map(c => c.archivo).filter(f => !fs.existsSync(path.join(carpetaFuente, f)));
 if (faltan.length) { console.error('Faltan respuestas del conector en conector/: ' + faltan.join(', ')); process.exit(1); }
 
 const campanas = leer('campanas.json');
@@ -93,6 +93,30 @@ diario.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).forE
   info[r.set_id] = { id: r.set_id, nombre: r.set, campana_id: r.camp_id, campana: r.camp, objetivo: obj(r), optimization_goal: r.goal, aprendizaje_status: r.aprendizaje?.status ?? null, aprendizaje_conversiones: r.aprendizaje?.conversiones ?? null, estado: r.efectivo, ultimo_dia: r.fecha,
     presupuesto_conjunto_dia: r.presu_dia?.monto ?? null, presupuesto_conjunto_vitalicio: r.presu_vit?.monto ?? null, presupuesto_campana_dia: pc.dia ?? null, presupuesto_campana_vitalicio: pc.vit ?? null };
 });
+// Destino y segmentación (consulta opcional, solo el conector oficial): dato para leer el conjunto, no cambia ningún estado.
+// "Apunta a" describe la configuración, no a quién le llegó: con el público Advantage+ activado, los públicos son una sugerencia.
+if (fs.existsSync(path.join(carpetaFuente, 'conjuntos-config.json'))) {
+  const similar = s => /^(público similar|publico similar|lookalike)\b/i.test(s || '');
+  const lista = (xs, max = 3) => xs.slice(0, max).join(', ') + (xs.length > max ? ` y ${xs.length - max} más` : '');
+  leerConector(path.join(carpetaFuente, 'conjuntos-config.json')).forEach(e => {
+    const i = info[e.id]; if (!i) return;
+    let t = e.targeting; if (typeof t === 'string') { try { t = JSON.parse(t); } catch (_) { t = null; } }
+    i.destino = e.destination_type ?? null;
+    if (!t || typeof t !== 'object') return;
+    const inc = (t.custom_audiences || []).map(x => x.name).filter(Boolean), exc = (t.excluded_custom_audiences || []).map(x => x.name).filter(Boolean);
+    const sim = inc.filter(similar), otros = inc.filter(x => !similar(x));
+    const partes = [];
+    if (!inc.length) partes.push('sin públicos personalizados');
+    if (sim.length) partes.push(`${sim.length} público(s) similar(es)`);
+    if (otros.length) partes.push(lista(otros));
+    let txt = partes.join(' + ');
+    if (exc.length) txt += ` · excluye ${lista(exc)}`;
+    const adv = t.targeting_automation?.advantage_audience;
+    if (adv === 1) txt += ' · público Advantage+ activado (los públicos son una sugerencia: Meta puede salir de ahí)';
+    else if (adv === 0) txt += ' · público Advantage+ apagado';
+    i.apunta = txt;
+  });
+}
 g('conjuntos-info.json', Object.values(info));
 n.sin_goal = Object.values(info).filter(i => !i.optimization_goal).length;
 

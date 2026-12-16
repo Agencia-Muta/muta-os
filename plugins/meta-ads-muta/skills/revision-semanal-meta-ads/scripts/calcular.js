@@ -111,7 +111,7 @@ const conj = Object.entries(filas('ult30')).map(([n, r]) => {
   const ab = ABS[f] || {}, apr = ({ LEARNING: 'en_aprendizaje', FAIL: 'limitado', SUCCESS: 'ok' })[CJ[n]?.aprendizaje_status] ?? null;
   const llega = llegaVara(ab, k30);
   const fechaConocida = dias_desde_cambio != null;
-  return { n, id: CJ[n]?.id ?? null, key: CJ[n]?.key ?? CJ[n]?.id ?? n, campana: CJ[n]?.campana ?? null, campana_id: CJ[n]?.campana_id ?? null, presupuesto_en: CJ[n]?.presupuesto_en ?? null, presupuesto_dia: CJ[n]?.presupuesto_dia ?? null, presupuesto_vitalicio: !!CJ[n]?.presupuesto_vitalicio, fecha_cambio_conocida: fechaConocida, nombre: CJ[n]?.nombre || n, optimization_goal: CJ[n]?.optimization_goal ?? null, aprendizaje: apr, aprendizaje_conversiones: CJ[n]?.aprendizaje_conversiones ?? null, no_tocar: apr === 'en_aprendizaje',
+  return { n, id: CJ[n]?.id ?? null, key: CJ[n]?.key ?? CJ[n]?.id ?? n, campana: CJ[n]?.campana ?? null, campana_id: CJ[n]?.campana_id ?? null, presupuesto_en: CJ[n]?.presupuesto_en ?? null, presupuesto_dia: CJ[n]?.presupuesto_dia ?? null, presupuesto_vitalicio: !!CJ[n]?.presupuesto_vitalicio, fecha_cambio_conocida: fechaConocida, nombre: CJ[n]?.nombre || n, optimization_goal: CJ[n]?.optimization_goal ?? null, destino: CJ[n]?.destino ?? null, apunta: CJ[n]?.apunta ?? null, aprendizaje: apr, aprendizaje_conversiones: CJ[n]?.aprendizaje_conversiones ?? null, no_tocar: apr === 'en_aprendizaje',
     llega_a_vara: llega, vara_tipo: ab.tipo ?? null, vara_valor: ab.tipo === 'cpa' ? ab.cpa_objetivo : ab.tipo === 'roas' ? ab.piso : null, vara_origen: ab.tipo === 'cpa' ? 'cliente' : ab.tipo === 'roas' ? ab.piso_origen : null,
     funcion: f, publico: CJ[n]?.publico || null, k30, kp30, k14: k14(n), k7, kp7, share30: r.spend / totalVentas30, freq30: r.freq, freq7: filas('S4')[n]?.freq ?? null, cap_frecuencia: cap, sobre_tope: r.freq != null && r.freq > cap, fatiga, entrega_ultima_semana: !!(filas('S4')[n]?.spend > 0), ultimo_cambio: uc, dias_desde_cambio, presupuesto_bloqueado: dias_desde_cambio != null && dias_desde_cambio < R.presupuesto.dias_entre_cambios };
 });
@@ -152,7 +152,8 @@ const escalar = conj.filter(c => {
 const corte = d.corte, ini30 = d.ventanas.ult30[0], iniS4 = d.ventanas.S4[0];
 const dias = a => a.primer_dia ? Math.round((dia(corte) - dia(a.primer_dia)) / 864e5) + 1 : 0;
 const gastoSet30 = n => filas('ult30')[n]?.spend || 0;
-const ETQ = { techo_alto: 'Techo alto', ganador: 'Ganador', ballena: 'Cazador de ballenas', guarderia: 'Guardería', fatigado: 'Fatigado', poda: 'Poda', decidir_a_mano: 'Decidir a mano', sin_traccion: 'Sin tracción', embudo: 'Cumple en el embudo', capilla: 'En capilla', sin_vara: 'Sin vara', pocos_datos: 'Pocos datos', normal: 'En línea', pausado: 'Pausado' };
+// Nombres que ve el equipo en el informe. Las claves son las del método (manual de Lisandro): no se cambian, las usan reglas, config y la corrida anterior.
+const ETQ = { techo_alto: 'Ganador', ganador: 'Ganador', ballena: 'Vende ticket alto', guarderia: 'En prueba', fatigado: 'Fatigado', poda: 'Poda', decidir_a_mano: 'Decidir a mano', sin_traccion: 'Sin entrega', embudo: 'Cumple en el embudo', capilla: 'En capilla', sin_vara: 'Sin vara', pocos_datos: 'Pocos datos', normal: 'Normal', pausado: 'Pausado' };
 const gastoSet14 = n => (filas('S3')[n]?.spend || 0) + (filas('S4')[n]?.spend || 0);
 const ST = RA.sin_traccion, iniPausa = dia(corte) - (RA.pausado_sin_gasto_dias - 1) * 864e5;
 // Corrida anterior (para capilla → poda y para no repetir notas de estructura): config.corrida_anterior, carpeta o metricas.json.
@@ -321,7 +322,7 @@ const anuncios = d.anuncios.map(a => {
     vara_cpa: v.cpa ?? null, vara_fuente: v.cpa_fuente ?? null, cpa_vs_vara: k.cpa && v.cpa ? k.cpa / v.cpa : null,
     gasto_en_cpas: enCpas, s4: k4 && a.S4.spend ? { spend: a.S4.spend, pur: a.S4.pur, cpa: k4.cpa, roas: k4.roas, ctr: k4.ctr } : null,
     s3: k3 && a.S3.spend ? { spend: a.S3.spend, pur: a.S3.pur, cpa: k3.cpa, roas: k3.roas, ctr: k3.ctr } : null,
-    bajo_vara_absoluta, estado, etiqueta: ETQ[estado], motivo, capilla_tipo, abre_mercado, etiquetas: abre_mercado ? ['Abre mercado'] : [],
+    bajo_vara_absoluta, estado, etiqueta: ETQ[estado], motivo, capilla_tipo, abre_mercado, etiquetas: abre_mercado ? ['Top funnel'] : [],
     reparto_publico: rol.publicos, pct_publico_conocido: rol.pct_conocido ?? null, pct_publico_conocido_conjunto: rol.pct_conocido_conjunto ?? null,
     rol: rol.rol, rol_texto: rol.rol ? 'Hace remarketing dentro de un conjunto frío' : null, rol_nota: rol.nota,
     ...videoYRelevancia(a, k.ctr, v.ctr)
@@ -388,7 +389,17 @@ if (d.tienda) {
 // GA4 atribuye por último clic y siempre da menos que Meta: la diferencia en sí no es alerta. Alerta la brecha
 // (compras de Meta / compras de GA4 con pauta de Meta) cuando sube contra los 30 días anteriores, o GA4 sin ninguna compra de Meta.
 let cruceGA4 = null;
-if (d.ga4) {
+// En modo leads, si ningún conjunto analizado lleva a la web (todos van a WhatsApp, Messenger, formulario de Meta u otro destino dentro de Meta),
+// sus resultados no pasan por el sitio y GA4 no los puede ver: el cruce no aplica. Destino desconocido (sin el dato, o UNDEFINED) cuenta como web.
+const pasaPorWeb = t => !t || t === 'UNDEFINED' || /WEBSITE/.test(t);
+const conjAnalizados = Object.values(d.conjuntos || {});
+const ga4NoAplica = LEADS && d.ga4 && conjAnalizados.length > 0 && conjAnalizados.every(c => !pasaPorWeb(c.destino));
+if (ga4NoAplica) {
+  const destinos = [...new Set(conjAnalizados.map(c => c.destino))].map(t => ({ WHATSAPP: 'WhatsApp', MESSENGER: 'Messenger', INSTAGRAM_DIRECT: 'Instagram Direct', ON_AD: 'formulario de Meta' })[t] || t).join(', ');
+  cruceGA4 = { no_aplica: true, propiedad: d.ga4.propiedad, evento: d.ga4.evento, motivo: `los ${conjAnalizados.length} conjuntos analizados llevan a ${destinos}: sus resultados no pasan por la web y GA4 no los puede ver` };
+  avisos.push(`Cruce con GA4: no aplica, porque ${cruceGA4.motivo}.`);
+}
+if (d.ga4 && !ga4NoAplica) {
   const AT = R.atribucion, sg = ([a, b]) => d.ga4.diario_meta.filter(([f]) => f >= a && f <= b).reduce((s, [, o, v]) => ({ o: s.o + o, v: s.v + v }), { o: 0, v: 0 });
   const g30 = sg(d.ventanas.ult30), gp30 = sg(d.ventanas.prev30), mp = kpi(sum(Object.values(VW.prev30_todos)));
   const brecha = g30.o ? W.ult30.pur / g30.o : null, brechaPrev = gp30.o && mp?.pur ? mp.pur / gp30.o : null;
@@ -516,7 +527,8 @@ if (conVideo.length) {
   conVideo.slice(0, 20).forEach(a => L.push(`  · ${a.n} {id ${a.id ?? 'sin id'}} [${a.etiqueta}]` + (a.video ? ` llegan al 25% ${pv(a.video.llegan_25)} · terminan ${pv(a.video.sostiene)} de esos · ${a.video.segundos ?? '-'} s promedio` + (a.video.lectura ? ` → ${a.video.lectura_texto}` : '') : '') + (a.relevancia ? ` · relevancia de Meta: ${Object.entries(a.relevancia).map(([k, x]) => RK_N[k] + ' ' + (RK_TXT[x] || x)).join(', ')}` : '')));
 }
 if (replicar.length) L.push('REPLICAR: ' + replicar.map(r => `${r.anuncio} (${r.de} → ${r.a})`).join(' · '));
-if (cruceGA4) L.push('', `CRUCE CON GA4 (propiedad ${cruceGA4.propiedad}, ${LEADS ? 'evento ' + cruceGA4.evento : 'compras'} con pauta de Meta, 30 días): Meta ${n0(cruceGA4.meta_compras)} · GA4 ${n0(cruceGA4.ga4_compras)}${LEADS ? '' : ' (' + $g(cruceGA4.ga4_valor) + ')'} · brecha ${f2(cruceGA4.brecha)}× (30 días anteriores: ${f2(cruceGA4.brecha_prev)}×${cruceGA4.brecha_cambio != null ? ', ' + pc(cruceGA4.brecha_cambio) : ''}). GA4 atribuye por último clic y da menos que Meta: lo que importa es si la brecha crece.`, ...cruceGA4.detalle.slice(0, 5).map(x => `  GA4 ${x.campana} / ${x.contenido}: ${n0(x.o)}`));
+if (cruceGA4?.no_aplica) L.push('', `CRUCE CON GA4 (propiedad ${cruceGA4.propiedad}, evento ${cruceGA4.evento}): no aplica, ${cruceGA4.motivo}.`);
+else if (cruceGA4) L.push('', `CRUCE CON GA4 (propiedad ${cruceGA4.propiedad}, ${LEADS ? 'evento ' + cruceGA4.evento : 'compras'} con pauta de Meta, 30 días): Meta ${n0(cruceGA4.meta_compras)} · GA4 ${n0(cruceGA4.ga4_compras)}${LEADS ? '' : ' (' + $g(cruceGA4.ga4_valor) + ')'} · brecha ${f2(cruceGA4.brecha)}× (30 días anteriores: ${f2(cruceGA4.brecha_prev)}×${cruceGA4.brecha_cambio != null ? ', ' + pc(cruceGA4.brecha_cambio) : ''}). GA4 atribuye por último clic y da menos que Meta: lo que importa es si la brecha crece.`, ...cruceGA4.detalle.slice(0, 5).map(x => `  GA4 ${x.campana} / ${x.contenido}: ${n0(x.o)}`));
 if (tienda) L.push('', `${tienda.origen === 'ga4' ? 'SITIO SEGÚN GA4 (compras de todas las fuentes)' : 'TIENDA (pedidos pagos online)'}: 30 d ${n0(tienda.ult30.o)} pedidos · ${$g(tienda.ult30.v)} · ticket ${$g(tienda.ult30.ticket)} | anterior ${n0(tienda.prev30.o)} · ${$g(tienda.prev30.v)} · ticket ${$g(tienda.prev30.ticket)}`, `  7 d ${n0(tienda.ult7.o)} pedidos · ${$g(tienda.ult7.v)} | anterior ${n0(tienda.prev7.o)} · ${$g(tienda.prev7.v)}`, `  ROAS de la tienda (venta online / gasto total en Meta): 30 d ${f2(atribucion.roas_tienda)} (antes ${f2(atribucion.roas_tienda_prev)}) · 7 d ${f2(atribucion.roas_tienda_7)} (antes ${f2(atribucion.roas_tienda_prev7)})`, `  Meta se atribuye ${n0(atribucion.meta_compras)} compras; UTM pagas de Meta ${n0(atribucion.utm_pedidos)} pedidos (${$g(atribucion.utm_valor)})`);
 if (notas_estructura.length) L.push('', 'NOTAS DE ESTRUCTURA (no son alertas semanales):', ...notas_estructura.map(x => `  · ${x.ya_avisado ? '[ya avisado] ' : ''}${x.texto}`));
 L.push('', 'ALERTAS (ordenadas):', ...alertas.map(a => `  [${a.nivel}] ${a.txt}`), '', 'PREGUNTAS DE CONTROL:', ...preguntas.map(p => '  · ' + p));
