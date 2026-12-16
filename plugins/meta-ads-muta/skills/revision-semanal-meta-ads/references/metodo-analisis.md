@@ -48,7 +48,7 @@ Se evalúa en este orden y el primero que corresponde manda:
 
 1. **Guardería** por tiempo: menos de 7 días circulando.
 2. **Sin vara:** si el segmento no tuvo ventas en 30 días y no hay CPA objetivo ni ROAS de equilibrio con un ticket, no hay con qué juzgar. Se dice y no se propone nada.
-3. **Sin tracción:** 14 días o más y, en las últimas dos semanas, menos de medio CPA gastado y menos de 5% de su conjunto.
+3. **Sin tracción:** 7 días o más y, en las últimas dos semanas, menos de medio CPA gastado y menos de 5% de su conjunto.
 4. **Ganador o techo alto:** 3 compras o más y CPA 20% mejor que la vara. Si la última semana cae (sin compras o con la mitad del ROAS) y gastó al menos 2 CPA, pasa a capilla para renovar el creativo, nunca para podarlo.
 5. **Guardería** por gasto: menos de 2 CPA gastados.
 6. **Cazador de ballenas, fatigado.**

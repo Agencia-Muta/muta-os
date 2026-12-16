@@ -34,10 +34,10 @@
   },
   "ganador_roas_vs_segmento": 0.8,
   "sin_traccion": {
-   "dias_min": 14,
+   "dias_min": 7,
    "gasto14_en_cpas_max": 0.5,
    "share14_max": 0.05,
-   "_porque": "Manual (poda): anuncios con muy poca inversión en los últimos 14 días se apagan o se les da push para testearlos. Un anuncio de 14 días o más que en 14 días gastó menos de medio CPA de su segmento y menos de 5% de su conjunto: Meta no le da entrega. Le gana a la guardería por gasto, no a la de días."
+   "_porque": "Manual (poda): anuncios con muy poca inversión en los últimos 14 días se apagan o se les da push para testearlos. Un anuncio de 14 días o más que en 14 días gastó menos de medio CPA de su segmento y menos de 5% de su conjunto: Meta no le da entrega. Le gana a la guardería por gasto, no a la de días. Mati bajó el mínimo de 14 a 7 días (16/12): desde que sale de la guardería por días, si Meta no le da entrega ya se marca; la ventana de gasto sigue siendo de 14 días."
   },
   "pausado_sin_gasto_dias": 7,
   "_porque_pausado": "Manual §8: lo pausado se usa para comparar, pero no se proponen cambios (por algo se pausó). Sin gasto en los últimos 7 días = pausado. Si no se ve el motivo, se pregunta.",
