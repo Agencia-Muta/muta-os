@@ -7,8 +7,26 @@
  * Lee datos.json y escribe metricas.json y resumen.txt (la hoja de números para escribir narrativa.json).
  */
 const fs = require('fs'), path = require('path');
-const { dia, sumar, montoTxt, decimalesMoneda, simboloMoneda } = require('./comun');
+const { dia, sumar, montoTxt, decimalesMoneda, simboloMoneda, leerTipos, correrTipo } = require('./comun');
 const dir = path.resolve(process.argv[2] || '.');
+// Carpeta del análisis con tipos de resultado: se calcula cada tipo en tipos/<clave>/ y la hoja de números de esta carpeta
+// junta las de todos, una sección por tipo. Cada tipo tiene su propia vara: nunca se comparan entre sí.
+const TIPOS = leerTipos(dir);
+if (TIPOS) {
+  let codigo = 0; const hojas = [];
+  TIPOS.forEach(t => {
+    const r = correrTipo(__filename, dir, t);
+    if (r.code) codigo = r.code;
+    console.log(`· ${t.nombre} [tipos/${t.clave}]: ${r.out.trim()}`);
+    const f = path.join(r.dir, 'resumen.txt');
+    if (!r.code && fs.existsSync(f)) hojas.push(`${'='.repeat(70)}\nTIPO: ${t.nombre} [${t.clave}] · ${t.conjuntos.length} conjunto(s) · ${Math.round(t.pct_30d * 100)}% del gasto de 30 días de la cuenta\nnarrativa de este tipo: tipos/${t.clave}/narrativa.json\n${'='.repeat(70)}\n` + fs.readFileSync(f, 'utf8'));
+  });
+  const cab = ['TIPOS DE RESULTADO DE LA CUENTA (cada conjunto se mide con el resultado de su objetivo de optimización y se compara solo con los de su mismo tipo):',
+    ...TIPOS.map(t => `  · ${t.nombre} [${t.clave}]: ${t.conjuntos.length} conjunto(s), ${Math.round(t.pct_30d * 100)}% del gasto de 30 días`), ''];
+  fs.writeFileSync(path.join(dir, 'resumen.txt'), [...cab, ...hojas].join('\n\n'));
+  if (!codigo) console.log(`OK resumen.txt con ${TIPOS.length} tipo(s): una narrativa.json por tipo, en tipos/<clave>/.`);
+  process.exit(codigo);
+}
 const d = JSON.parse(fs.readFileSync(path.join(dir, 'datos.json'), 'utf8'));
 const R = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'reglas.json'), 'utf8'));
 const RA = R.anuncios, LEADS = d.modo === 'leads';
@@ -482,7 +500,7 @@ if (d.tienda && !gaMismaMoneda) avisos.push(MON_GA ? `GA4 informa ${MON_GA} y la
 const vara_resumen = Object.fromEntries(Object.entries(vara).map(([f, v]) => [f, { tipo: v.tipo_vara, valor: v.tipo_vara === 'cpa' ? v.cpa_objetivo : v.roas_piso, origen: v.tipo_vara === 'cpa' ? 'cliente' : v.roas_piso_origen === 'cliente' ? 'cliente' : v.roas_piso_origen === 'agencia' ? 'piso_general_agencia' : null, llega_a_vara: v.llega_a_vara, cpa_referencia: v.cpa, cpa_fuente: v.cpa_fuente }]));
 
 const metricas = {
-  meta: { cuenta: d.cuenta_id ?? null, moneda: MON, simbolo: SIM, decimales: DEC, cliente: d.cliente, plataforma: d.plataforma, modo: d.modo, fecha: d.fecha_analisis, corte, ventanas: d.ventanas, generado: d.generado, objetivos: d.objetivos },
+  meta: { cuenta: d.cuenta_id ?? null, moneda: MON, simbolo: SIM, decimales: DEC, cliente: d.cliente, plataforma: d.plataforma, modo: d.modo, tipo: d.tipo || null, fecha: d.fecha_analisis, corte, ventanas: d.ventanas, generado: d.generado, objetivos: d.objetivos },
   W, comp, segmentos_operativos: segOp, segmentos_comp: segComp, vara, vara_resumen, avisos, notas_estructura, corrida_anterior: prev ? { ruta: prev.ruta, fecha: prev.fecha, dias: prev.dias, aplicada: prevSirve } : null, segmentos_meta: segMeta, segmentos_meta_cuenta: segMetaK, video_cuenta: refVideo,
   semanas: ['S1', 'S2', 'S3', 'S4'].map(w => ({ id: w, desde: d.ventanas[w][0], hasta: d.ventanas[w][1], total: kpi(sum(Object.values(filas(w)))), conjuntos: Object.fromEntries(Object.entries(filas(w)).map(([n, r]) => [n, kpi(r)])), por_funcion: porFuncion(filas(w)) })),
   conjuntos: conj, apagados, sin_entrega: sinEntrega, mover, escalar, limite_presupuesto: lim, estructura, tipo_cambio_usd: tc,
@@ -498,7 +516,7 @@ const n0 = x => x == null ? 'n/d' : Math.round(x).toLocaleString('es-AR');
 const p1 = x => x == null ? 'n/d' : (x * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
 const L = [];
 const linea = (t, k) => `${t}: inversión ${$(k.spend)} · ${LEADS ? 'resultados' : 'compras'} ${n0(k.pur)} · CPA ${$(k.cpa)}${LEADS ? '' : ' · ROAS ' + f2(k.roas) + ' · ticket ' + $(k.ticket)} · CTR ${p1(k.ctr)} · CPC ${$(k.cpc)} · CPM ${$(k.cpm)}${LEADS ? '' : ' · c/carrito ' + $(k.c_atc) + ' · c/pago iniciado ' + $(k.c_ic)}${k.freq ? ' · frecuencia ' + f2(k.freq) : ''}`;
-L.push(`ANÁLISIS ${d.cliente} · ${d.fecha_analisis} · corte ${corte} · modo ${d.modo} · moneda ${MON || 'sin dato'}`, '');
+L.push(`ANÁLISIS ${d.cliente} · ${d.fecha_analisis} · corte ${corte} · modo ${d.modo}${d.tipo ? ` · resultado: ${d.tipo.nombre} ("resultados" en esta hoja son ${d.tipo.nombre.toLowerCase()})` : ''} · moneda ${MON || 'sin dato'}`, '');
 if (avisos.length) L.push('AVISOS DE DATOS (leer antes de seguir):', ...avisos.map(x => '  · ' + x), '');
 [['30 días', 'ult30', 'prev30', 'c30'], ['14 días', 'ult14', 'prev14', 'c14'], ['7 días', 'ult7', 'prev7', 'c7']].forEach(([t, a, b, c]) => {
   L.push(linea(t + ' actual', W[a]), linea(t + ' anterior', W[b]));

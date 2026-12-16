@@ -11,12 +11,15 @@
  * devuelva las mismas filas; los escritores no cambian.
  */
 const fs = require('fs'), path = require('path');
-const { leerConector, desenvolver, leerGA4, fechaGA, numC, compras, tieneCompra, dinero } = require('./comun');
+const { leerConector, desenvolver, leerGA4, fechaGA, numC, compras, tieneCompra, dinero, resultadoDe, tipoDeIndicador, correrTipo } = require('./comun');
 const dir = path.resolve(process.argv[2] || '.');
 const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
 const Q = JSON.parse(fs.readFileSync(path.join(dir, 'consultas.json'), 'utf8'));
 const modo = cfg.modo || 'ecommerce';
-const carpetaFuente = path.join(dir, 'conector'), carpetaCrudo = path.join(dir, 'crudo');
+// En la carpeta de un tipo (tipos/<clave>/, la arma convertir.js en la carpeta del análisis) las respuestas se leen de la carpeta del análisis.
+const TIPO = cfg._tipo || null;
+const RES = modo === 'leads' && cfg.resultado === 'results';
+const carpetaFuente = TIPO ? path.resolve(dir, TIPO.conector) : path.join(dir, 'conector'), carpetaCrudo = path.join(dir, 'crudo');
 fs.mkdirSync(carpetaCrudo, { recursive: true });
 
 // ---------- lector: conector oficial de Meta ----------
@@ -26,8 +29,9 @@ const LECTORES = {
     return leerConector(path.join(carpetaFuente, archivo)).map(e => {
       const spend = numC(e.amount_spent);
       const c = compras(e);
+      const res = resultadoDe(e);
       const m = modo === 'leads'
-        ? [spend, numC(e.impressions), numC(e.link_click), numC(e.outbound_clicks), numC(e[cfg.resultado])]
+        ? [spend, numC(e.impressions), numC(e.link_click), numC(e.outbound_clicks), RES ? res.n : numC(e[cfg.resultado])]
         : [spend, numC(e.impressions), numC(e.link_click), numC(e.outbound_clicks), numC(e.omni_add_to_cart), numC(e.omni_initiated_checkout), c.pur, c.val];
       const esAd = e.adset_id != null;
       const L = e.learning_stage_info;
@@ -41,7 +45,8 @@ const LECTORES = {
         moneda: e.amount_spent && typeof e.amount_spent === 'object' ? (e.amount_spent.unit || null) : null,
         presu_dia: dinero(e.daily_budget, 'daily_budget'), presu_vit: dinero(e.lifetime_budget, 'lifetime_budget'),
         video: ('video_play_actions' in e || 'quality_ranking' in e) ? { plays: numC(e.video_play_actions), p25: e.video_p25_watched_actions == null ? null : numC(e.video_p25_watched_actions), p50: e.video_p50_watched_actions == null ? null : numC(e.video_p50_watched_actions), p75: e.video_p75_watched_actions == null ? null : numC(e.video_p75_watched_actions), p100: e.video_p100_watched_actions == null ? null : numC(e.video_p100_watched_actions), thru: e.video_thruplay_watched_actions == null ? null : numC(e.video_thruplay_watched_actions), seg: e.video_avg_time_watched_actions == null ? null : numC(e.video_avg_time_watched_actions), rk: { calidad: e.quality_ranking ?? null, interaccion: e.engagement_rate_ranking ?? null, conversion: e.conversion_rate_ranking ?? null } } : null,
-        tiene_resultado: modo === 'leads' ? e[cfg.resultado] !== undefined : tieneCompra(e), campos: Object.keys(e)
+        indicador: res.indicador,
+        tiene_resultado: modo === 'leads' ? (RES ? res.indicador != null : e[cfg.resultado] !== undefined) : tieneCompra(e), campos: Object.keys(e)
       };
     });
   }
@@ -66,9 +71,41 @@ const adsD = leer('anuncios-diario.json');
 const gastoDe = rs => rs.reduce((t, r) => t + r.m[0], 0);
 const sinDatos = !diario.length || !(gastoDe(diario) > 0) || !adsD.length || !(gastoDe(adsD) > 0);
 if (sinDatos) { console.error(`El conector no devolvió datos de esta cuenta (conjuntos-diario: ${diario.length} filas, gasto ${gastoDe(diario)}; anuncios-diario: ${adsD.length} filas, gasto ${gastoDe(adsD)}): puede no tener acceso. Probá con anuncios_consultar del conector Meta redes (mismas consultas); si tampoco la lee, pedí la exportación del Administrador de anuncios.`); process.exit(1); }
+
+// ---------- tipos de resultado ----------
+// Si el conector trajo "results", cada conjunto va al tipo de su resultado (el de la columna Resultados de Meta) y cada tipo se
+// analiza en su carpeta tipos/<clave>/ con su propia vara. Nada se excluye. Sin "results" (Meta redes) sigue el análisis de un solo resultado.
+if (!TIPO) {
+  const fTipos = path.join(dir, 'tipos.json');
+  if (diario.some(r => r.indicador)) {
+    const porSet = {};
+    diario.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).forEach(r => {
+      const s = porSet[r.set_id] ||= { id: String(r.set_id), goal: null, ind: null, g60: 0, g30: 0 };
+      s.goal = r.goal || s.goal; if (r.indicador) s.ind = r.indicador; s.g60 += r.m[0];
+      if (r.fecha && r.fecha >= Q.ventanas.ult30[0]) s.g30 += r.m[0];
+    });
+    const tipos = {};
+    Object.values(porSet).filter(s => s.g60 > 0).forEach(s => {
+      const t0 = s.ind ? tipoDeIndicador(s.ind) : { clave: 'objetivo-' + String(s.goal || 'desconocido').toLowerCase().replace(/[^a-z0-9]+/g, '-'), nombre: `Objetivo ${s.goal || 'desconocido'} (Meta no informó el resultado)`, modo: 'leads' };
+      const t = tipos[t0.clave] ||= { ...t0, indicador: s.ind, conjuntos: [], gasto_60d: 0, gasto_30d: 0 };
+      t.conjuntos.push(s.id); t.gasto_60d += s.g60; t.gasto_30d += s.g30;
+    });
+    const total30 = Object.values(tipos).reduce((x, t) => x + t.gasto_30d, 0) || 1;
+    const lista = Object.values(tipos).map(t => ({ ...t, gasto_60d: Math.round(t.gasto_60d * 100) / 100, gasto_30d: Math.round(t.gasto_30d * 100) / 100, pct_30d: Math.round(t.gasto_30d / total30 * 1000) / 1000 })).sort((a, b) => b.gasto_30d - a.gasto_30d || b.gasto_60d - a.gasto_60d);
+    fs.writeFileSync(fTipos, JSON.stringify(lista, null, 1));
+    console.log(`Tipos de resultado (cada uno con su vara, en tipos/<clave>/): ${lista.map(t => `${t.nombre} [${t.clave}] ${t.conjuntos.length} conjunto(s), ${Math.round(t.pct_30d * 100)}% del gasto de 30 días`).join(' · ')}`);
+    let mal = 0;
+    lista.forEach(t => { const r = correrTipo(__filename, dir, t); if (r.code) mal = r.code; console.log(`· ${t.nombre}: ${r.out.trim().split('\n').join('\n  ')}`); });
+    process.exit(mal);
+  } else if (fs.existsSync(fTipos)) fs.rmSync(fTipos);
+}
+
 const avisosDatos = [];
 const todas = [...diario, ...adsD];
-if (modo === 'leads') {
+if (TIPO) {
+  // Dentro de un tipo no se frena por falta de resultados: un tipo sin resultados en 60 días es un dato del análisis.
+  if (RES && !(todas.filter(r => TIPO.conjuntos.includes(String(r.set_id))).reduce((t, r) => t + r.m[4], 0) > 0)) avisosDatos.push(`Los conjuntos de ${TIPO.nombre} no registran resultados en el período.`);
+} else if (modo === 'leads') {
   const campos = [...new Set(todas.flatMap(r => r.campos))].sort();
   if (!todas.some(r => r.tiene_resultado)) { console.error(`config.resultado ("${cfg.resultado}") no aparece en ninguna fila de las respuestas del conector. Campos que sí vinieron: ${campos.join(', ')}. Corregir config.resultado (validarlo con ads_get_field_context) y volver a pedir las consultas.`); process.exit(1); }
   if (!(todas.reduce((t, r) => t + r.m[4], 0) > 0)) { console.error(`Todos los resultados ("${cfg.resultado}") dan 0 con gasto ${gastoDe(diario)}: probablemente el campo está mal nombrado. Campos que sí vinieron: ${campos.join(', ')}.`); process.exit(1); }

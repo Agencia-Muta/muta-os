@@ -34,7 +34,9 @@ if (a.includes('--ids')) {
 }
 const ancho = 220, calidad = 0.72;
 const salida = path.join(dir, 'miniaturas.json'), nuevasF = path.join(dir, '_miniaturas-nuevas.json'), pagina = path.join(dir, '_miniaturas.html');
-const d = JSON.parse(fs.readFileSync(path.join(dir, 'datos.json'), 'utf8'));
+// Con tipos de resultado (tipos.json) los anuncios están en tipos/<clave>/datos.json: se juntan y las miniaturas quedan en esta carpeta.
+const TIPOS = require('./comun').leerTipos(dir);
+const d = TIPOS ? { anuncios: TIPOS.flatMap(t => { const f = path.join(dir, 'tipos', t.clave, 'datos.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).anuncios : []; }) } : JSON.parse(fs.readFileSync(path.join(dir, 'datos.json'), 'utf8'));
 const previas = fs.existsSync(salida) ? JSON.parse(fs.readFileSync(salida, 'utf8')) : {};
 // La misma imagen aparece en varios anuncios con tokens distintos: se baja una vez por ruta.
 const clave = u => u.split('?')[0];

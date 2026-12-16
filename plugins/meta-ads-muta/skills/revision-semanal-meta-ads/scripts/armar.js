@@ -12,17 +12,40 @@
  * depende de la función de su conjunto.
  */
 const fs = require('fs'), path = require('path');
-const { ventanas, CAMPOS, leerRespuesta, fechaMM, num, hoyAR, esPautaMeta } = require('./comun');
+const { ventanas, CAMPOS, leerRespuesta, fechaMM, num, hoyAR, esPautaMeta, leerTipos, correrTipo } = require('./comun');
 const dir = path.resolve(process.argv[2] || '.');
 const cfgF = path.join(dir, 'config.json');
 const cfg = JSON.parse(fs.readFileSync(cfgF, 'utf8'));
+// Carpeta del análisis con tipos de resultado (tipos.json): se arma cada tipo en tipos/<clave>/ con su config derivada de esta.
+// La función de cada conjunto se propone y se confirma acá, en config.json del cliente (por ID del conjunto), para todos los tipos juntos.
+const TIPOS = leerTipos(dir);
+if (TIPOS) {
+  let codigo = 0, propuestas = false;
+  TIPOS.forEach(t => {
+    const r = correrTipo(__filename, dir, t);
+    const ct = JSON.parse(fs.readFileSync(path.join(r.dir, 'config.json'), 'utf8'));
+    cfg.conjuntos ||= {};
+    t.conjuntos.forEach(id => { if (ct.conjuntos?.[id] && (!cfg.conjuntos[id] || cfg.conjuntos[id].funcion === 'excluir')) { cfg.conjuntos[id] = { ...ct.conjuntos[id], tipo: t.clave }; propuestas = true; } });
+    if (r.code === 3) codigo = codigo || 3; else if (r.code) codigo = r.code;
+    console.log(`· ${t.nombre} [tipos/${t.clave}]:\n  ${r.out.trim().split('\n').join('\n  ')}`);
+  });
+  if (propuestas || codigo === 3) {
+    cfg.conjuntos_confirmados = false;
+    fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
+    console.error('Las propuestas quedaron en config.json del cliente (conjuntos, por ID; cada uno dice de qué tipo es). Revisalas (funcion: frio | tibio | caliente; publico: rmk_web | rmk_redes | existing), poné "conjuntos_confirmados": true y volvé a correr armar.js en esta carpeta.');
+    process.exit(3);
+  }
+  process.exit(codigo);
+}
+const TIPO = cfg._tipo || null;
 const Q = JSON.parse(fs.readFileSync(path.join(dir, 'consultas.json'), 'utf8'));
 const fecha = Q.fecha_analisis, { corte, W } = ventanas(fecha);
 if (cfg.fecha_analisis && cfg.fecha_analisis !== fecha) { console.error('config.fecha_analisis cambió desde que se generaron las consultas: volver a correr consultas.js y las consultas.'); process.exit(1); }
 const modo = cfg.modo || 'ecommerce';
-const OBJ = cfg.objetivos || (modo === 'leads' ? ['OUTCOME_LEADS', 'OUTCOME_ENGAGEMENT'] : ['OUTCOME_SALES']);
+// En un tipo no se filtra por objetivo de campaña: entran los conjuntos del tipo, sean de la campaña que sean.
+const OBJ = TIPO ? null : cfg.objetivos || (modo === 'leads' ? ['OUTCOME_LEADS', 'OUTCOME_ENGAGEMENT'] : ['OUTCOME_SALES']);
 const crudo = f => { const p = path.join(dir, 'crudo', f); if (!fs.existsSync(p)) return null; return leerRespuesta(p); };
-const okObj = o => o == null || OBJ.includes(o);
+const okObj = o => o == null || !OBJ || OBJ.includes(o);
 const R_ = require('../reglas.json');
 const NECESARIOS = ['conjuntos-diario.json', ...['ult30', 'prev30', 'S4', 'S3'].map(w => `alcance-${w}.json`), 'alcance-cuenta.json', 'anuncios-diario.json', 'anuncios-info.json', 'segmentos-ult30.json', 'segmentos-S4.json'];
 const falta = NECESARIOS.filter(f => !fs.existsSync(path.join(dir, 'crudo', f)));
@@ -59,7 +82,8 @@ const claveSet = (r, L, i) => {
 };
 const diario = filasDiario.map(r => ({ f: fechaMM(r[0]), obj: r[1], camp: r[2], set: claveSet(r, 4 + NM, 3), m: met(r.slice(4)) }));
 const gastoTotal = w => diario.filter(x => enV(x.f, W[w])).reduce((s, x) => s + x.m.spend, 0);
-const ventasD = diario.filter(x => okObj(x.obj));
+const enTipo = TIPO ? new Set(TIPO.conjuntos.map(String)) : null;
+const ventasD = diario.filter(x => okObj(x.obj) && (!enTipo || enTipo.has(String(x.set))));
 const nombresSet = [...new Set(ventasD.filter(x => x.m.spend > 0).map(x => x.set))];
 const campDe = Object.fromEntries(ventasD.map(x => [x.set, x.camp]));
 if (!nombresSet.length) { console.error(`Ningún conjunto del conector optimiza por el resultado del modo (${modo}) con gasto: no hay nada para analizar. Revisar el modo, config.objetivos y que el conector haya devuelto la cuenta correcta.`); process.exit(1); }
@@ -84,8 +108,9 @@ function proponer(n) {
   let funcion, por;
   const goal = infoDe(n)?.optimization_goal || null;
   // Con el dato, decide qué optimiza el conjunto; sin el dato, el nombre.
-  if (goal && !metas.includes(goal)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: `optimiza por ${goal}: no es el resultado de la cuenta (${modo}), no se mezcla con la venta` };
-  if (!goal && /(mensaje|wsp|whatsapp|mayorista|interacci|reconocimiento|alcance|tr[aá]fico)/.test(nom)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: 'el nombre dice mensajes, mayorista, interacción o alcance: no se mezcla con la venta' };
+  // Con tipos de resultado no se excluye nada: cada conjunto ya está con los de su mismo resultado.
+  if (!TIPO && goal && !metas.includes(goal)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: `optimiza por ${goal}: no es el resultado de la cuenta (${modo}), no se mezcla con la venta` };
+  if (!TIPO && !goal && /(mensaje|wsp|whatsapp|mayorista|interacci|reconocimiento|alcance|tr[aá]fico)/.test(nom)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: 'el nombre dice mensajes, mayorista, interacción o alcance: no se mezcla con la venta' };
   if (t === 1) return { corto: corto(nm), funcion: 'frio', publico: null, _por_que: 'sin datos de público en los últimos 30 días (solo gastó el período anterior): revisar' };
   if (/\b(rmk|remarketing|retargeting|retarget|tibio|caliente|engaged|visitantes|carrito|abandon)/.test(nom)) { funcion = act > 0.5 ? 'caliente' : 'tibio'; por = 'el nombre dice remarketing'; }
   else if (/\b(existing|clientes actuales|bbdd|base de compradores|recompra)/.test(nom) && !/sin compradores|excl/.test(nom)) { funcion = 'caliente'; por = 'el nombre apunta a compradores'; }
@@ -115,10 +140,10 @@ if (!cfg.conjuntos_confirmados) {
   fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
   console.error(`Propuse la función de ${nuevos.length} conjunto(s) en config.json:`);
   nombresSet.forEach(k => { const c = cfgDe(k), ap = infoDe(k)?.apunta; console.error(`  · ${etiqueta[k]} → ${c.funcion}${c.publico ? ' (' + c.publico + ')' : ''} · ${c._por_que || ''}${ap ? `\n      apunta a: ${ap}` : ''}`); });
-  console.error('Revisalas (funcion: frio | tibio | caliente | excluir; publico: rmk_web | rmk_redes | existing), poné "conjuntos_confirmados": true y volvé a correr.');
+  if (!TIPO) console.error('Revisalas (funcion: frio | tibio | caliente | excluir; publico: rmk_web | rmk_redes | existing), poné "conjuntos_confirmados": true y volvé a correr.');
   process.exit(3);
 }
-const C = Object.fromEntries(nombresSet.map(k => [k, cfgDe(k)]).filter(([, c]) => c.funcion !== 'excluir'));
+const C = Object.fromEntries(nombresSet.map(k => [k, cfgDe(k)]).filter(([, c]) => TIPO || c.funcion !== 'excluir'));
 const K = k => C[k] ? etiqueta[k] : undefined;
 
 // 3) Bloques por ventana, con alcance y frecuencia (no se pueden sumar por día: vienen de su propia consulta).
@@ -174,7 +199,7 @@ if (gd) {
   // En e-commerce la tienda de los informes sale de GA4 (compras e ingresos de todo el sitio). En leads no hay ingresos: va solo ga4.
   if (modo !== 'leads') tienda = { diario: ga4.diario, utm_ult30: ga4.fuentes_ult30, canales_ult30: {}, origen: 'ga4', moneda: ga4.moneda };
 } else {
-  avisoGA4 = Q.ga4 ? 'Falta crudo/ga4-diario.json: correr node convertir.js <carpeta>. El cruce con GA4 se saltea.' : (cfg.cuentas?.ga4 ? 'Las consultas se generaron sin GA4 (config.cuentas.ga4 se cargó después): volver a correr consultas.js. El cruce con GA4 se saltea.' : 'Sin propiedad de GA4 en config.cuentas.ga4: no se cruza Meta contra el sitio.');
+  avisoGA4 = Q.ga4 ? 'Falta crudo/ga4-diario.json: correr node convertir.js <carpeta>. El cruce con GA4 se saltea.' : (cfg.cuentas?.ga4 ? 'Las consultas se generaron sin GA4 (config.cuentas.ga4 se cargó después): volver a correr consultas.js. El cruce con GA4 se saltea.' : cfg._tipo?.ga4_en ? `El cruce con GA4 va a otro tipo de resultado (${cfg._tipo.ga4_en}; se elige con config.ga4_tipo): este no se cruza con el sitio.` : 'Sin propiedad de GA4 en config.cuentas.ga4: no se cruza Meta contra el sitio.');
   // Compatibilidad muda con corridas viejas que traían pedidos de la tienda en crudo/tienda-diario.json.
   const td = crudo('tienda-diario.json');
   if (td) {
@@ -195,6 +220,7 @@ const CI = fs.existsSync(path.join(dir, 'crudo', 'cuenta-info.json')) ? JSON.par
 Object.keys(cfg.ultimo_cambio_presupuesto || {}).forEach(k0 => { const hits = Object.keys(C).filter(x => x === k0 || cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0); if (hits.length > 1) { console.error(`config.ultimo_cambio_presupuesto: "${k0}" es el nombre de ${hits.length} conjuntos (${hits.map(x => REG[x].id || x).join(', ')}). Usá el ID del conjunto o el nombre con su #id.`); process.exit(1); } });
 const datos = {
   cliente: cfg.cliente, plataforma: cfg.plataforma || 'meta', modo, fecha_analisis: fecha, corte, ventanas: W,
+  tipo: TIPO ? { clave: TIPO.clave, nombre: TIPO.nombre, indicador: TIPO.indicador } : null,
   generado: hoyAR(), cuentas: cfg.cuentas, objetivos: OBJ,
   objetivos_negocio: { cpa_objetivo: cfg.cpa_objetivo || null, roas_piso: cfg.roas_piso ?? cfg.roas_equilibrio ?? null, ticket_promedio: cfg.ticket_promedio || null },
   corrida_anterior: cfg.corrida_anterior ? path.resolve(dir, cfg.corrida_anterior) : null,

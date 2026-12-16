@@ -127,4 +127,97 @@ const simboloMoneda = m => !m ? '' : (SIMBOLO[String(m).toUpperCase()] || String
 const decimalesMoneda = (m, tipico) => m && SIN_DECIMALES.includes(String(m).toUpperCase()) ? 0 : m ? 2 : (tipico != null && tipico >= 1000 ? 0 : 2);
 const montoTxt = (x, m, dec) => x == null || isNaN(x) ? 'n/d' : [simboloMoneda(m), (+x).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec })].filter(Boolean).join(' ');
 
-module.exports = { desenvolver, compras, tieneCompra, FUENTES_COMPRA, dinero, simboloMoneda, decimalesMoneda, montoTxt, dia, iso, sumar, hoyAR, ventanas, M_CONECTOR, CAMPOS, leerRespuesta, leerConector, leerGA4, esPautaMeta, fechaGA, numC, fechaMM, num };
+// ---------- Tipos de resultado ----------
+// Cada conjunto se mide con el resultado de su propio objetivo de optimización (el que Meta muestra en la columna
+// "Resultados": campo "results" del conector oficial) y se compara solo con los conjuntos de su mismo tipo.
+// Con un solo tipo de resultado por cuenta quedaban sin analizar las campañas de mensajes, visitas al perfil o video.
+// La compra se sigue contando como siempre (compras(): omni > purchase > pixel), para no mover los números de venta.
+function resultadoDe(e) {
+  let r = e?.results;
+  if (typeof r === 'string') { try { r = JSON.parse(r); } catch (_) { r = null; } }
+  if (Array.isArray(r)) r = r[0];
+  if (!r || typeof r !== 'object') return { indicador: null, n: 0 };
+  const vs = Array.isArray(r.values) ? r.values : null;
+  const v = vs ? (vs.find(x => (x.attribution_windows || []).includes('default')) || vs[0])?.value : r.value;
+  return { indicador: r.indicator || null, n: +v || 0 };
+}
+const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Indicador de Meta -> clave fija (nombre de la carpeta del tipo: tiene que ser la misma todas las semanas) y nombre para el equipo.
+const TIPOS_CONOCIDOS = [
+  [/purchase/i, 'compras', 'Compras'],
+  [/^lead$/i, 'leads', 'Clientes potenciales'],
+  [/lead_grouped/i, 'leads-formulario', 'Clientes potenciales del formulario'],
+  [/fb_pixel_lead/i, 'leads-web', 'Clientes potenciales en la web'],
+  [/messaging_conversation_started/i, 'conversaciones', 'Conversaciones por mensaje'],
+  [/messaging_first_reply/i, 'primeras-respuestas', 'Primeras respuestas por mensaje'],
+  [/add_to_cart/i, 'carrito', 'Agregados al carrito'],
+  [/initiate_?d?_checkout/i, 'pago-iniciado', 'Pagos iniciados'],
+  [/complete_registration/i, 'registros', 'Registros'],
+  [/thruplay/i, 'thruplay', 'Reproducciones de video (ThruPlay)'],
+  [/profile_visit/i, 'visitas-perfil', 'Visitas al perfil'],
+  [/landing_page_view/i, 'visitas-web', 'Visitas a la página'],
+  [/link_click/i, 'clics', 'Clics en el enlace'],
+  [/post_engagement/i, 'interaccion', 'Interacción con la publicación'],
+  [/follow/i, 'seguidores', 'Seguidores'],
+  [/^reach$/i, 'alcance', 'Alcance'],
+  [/^impressions$/i, 'impresiones', 'Impresiones']
+];
+function tipoDeIndicador(ind) {
+  const base = String(ind || '').replace(/^(actions|conversions):/, '');
+  const custom = base.match(/fb_pixel_custom\.(.+)$/);
+  if (custom) return { clave: 'evento-' + slug(custom[1]), nombre: `Evento "${custom[1]}" del sitio`, modo: 'leads' };
+  const t = TIPOS_CONOCIDOS.find(([re]) => re.test(base));
+  if (t) return { clave: t[1], nombre: t[2], modo: t[1] === 'compras' ? 'ecommerce' : 'leads' };
+  return { clave: slug(base) || 'otro', nombre: `Resultado "${base}"`, modo: 'leads' };
+}
+// El cruce con GA4 va a un solo tipo: en e-commerce, compras; en leads, el que diga config.ga4_tipo o, si no, el de config.resultado.
+const tipoGA4 = cfg => (cfg.modo || 'ecommerce') === 'leads' ? (cfg.ga4_tipo || (cfg.resultado ? tipoDeIndicador(cfg.resultado).clave : null)) : 'compras';
+// Config de un tipo, derivada de la del cliente cada vez (la fuente de verdad es siempre la config del cliente).
+function configDeTipo(cfg, t, dir) {
+  const path = require('path');
+  const td = path.join(dir, 'tipos', t.clave);
+  const propio = cfg.tipos?.[t.clave] || {};
+  const compras = t.modo === 'ecommerce';
+  const resPadre = (cfg.modo || 'ecommerce') === 'leads' && cfg.resultado && tipoDeIndicador(cfg.resultado).clave === t.clave;
+  const conj = {};
+  t.conjuntos.forEach(id => { const c = cfg.conjuntos?.[id]; if (c && c.funcion !== 'excluir') conj[id] = c; });
+  let anterior = null;
+  if (cfg.corrida_anterior) {
+    const a = path.resolve(dir, cfg.corrida_anterior);
+    let base = a; try { if (!fs.statSync(a).isDirectory()) base = path.dirname(a); } catch (_) { }
+    const delTipo = path.join(base, 'tipos', t.clave, 'metricas.json');
+    anterior = fs.existsSync(delTipo) ? delTipo : fs.existsSync(path.join(base, 'metricas.json')) ? path.join(base, 'metricas.json') : a;
+  }
+  const ga4 = tipoGA4(cfg) === t.clave;
+  return {
+    ...cfg, tipos: undefined, modo: t.modo, resultado: compras ? null : 'results', objetivos: null,
+    cpa_objetivo: propio.cpa_objetivo ?? (compras || resPadre ? cfg.cpa_objetivo ?? null : null),
+    roas_piso: compras ? (propio.roas_piso ?? cfg.roas_piso ?? null) : null,
+    ticket_promedio: compras ? cfg.ticket_promedio ?? null : null,
+    cuentas: { ...(cfg.cuentas || {}), ga4: ga4 ? cfg.cuentas?.ga4 ?? null : null },
+    ga4_evento: ga4 ? cfg.ga4_evento ?? null : null,
+    corrida_anterior: anterior,
+    conjuntos: conj, conjuntos_confirmados: !!cfg.conjuntos_confirmados,
+    _tipo: { clave: t.clave, nombre: t.nombre, indicador: t.indicador, conjuntos: t.conjuntos, ga4_en: !ga4 && cfg.cuentas?.ga4 ? tipoGA4(cfg) : null, conector: path.relative(td, path.join(dir, 'conector')) }
+  };
+}
+// tipos.json de la carpeta del análisis (lo escribe convertir.js si el conector trajo "results"); null si es una corrida de un solo tipo.
+function leerTipos(dir) {
+  const f = require('path').join(dir, 'tipos.json');
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+}
+// Prepara la carpeta de un tipo (config y consultas derivadas) y corre un script ahí. Devuelve { code, out }.
+function correrTipo(script, dir, t, extra = []) {
+  const path = require('path'), { spawnSync } = require('child_process');
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+  const Q = JSON.parse(fs.readFileSync(path.join(dir, 'consultas.json'), 'utf8'));
+  const td = path.join(dir, 'tipos', t.clave);
+  fs.mkdirSync(td, { recursive: true });
+  const ct = configDeTipo(cfg, t, dir);
+  fs.writeFileSync(path.join(td, 'config.json'), JSON.stringify(ct, null, 1));
+  fs.writeFileSync(path.join(td, 'consultas.json'), JSON.stringify({ ...Q, ga4: ct.cuentas.ga4 ? Q.ga4 : null }, null, 1));
+  const r = spawnSync(process.execPath, [script, td, ...extra], { encoding: 'utf8' });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), dir: td };
+}
+
+module.exports = { resultadoDe, tipoDeIndicador, tipoGA4, configDeTipo, leerTipos, correrTipo, desenvolver, compras, tieneCompra, FUENTES_COMPRA, dinero, simboloMoneda, decimalesMoneda, montoTxt, dia, iso, sumar, hoyAR, ventanas, M_CONECTOR, CAMPOS, leerRespuesta, leerConector, leerGA4, esPautaMeta, fechaGA, numC, fechaMM, num };

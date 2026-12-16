@@ -123,6 +123,7 @@ Análisis semanal: **solo campañas de ventas**. Las últimas 4 semanas completa
 - **Capilla y CBO (Muta):** un anuncio en capilla no se apaga ni se reemplaza (se resuelve la semana siguiente: pasa a poda o sale). Con el presupuesto en la campaña, subirlo exige que todos los conjuntos analizados de la campaña lleguen a la vara y ninguno esté en aprendizaje, y los 7 días y el cambio por vez se cuentan por campaña. Las banderas de confirmación solo las pone quien corre el análisis con la respuesta de la persona, y el informe las marca.
 - **Un cambio por vez (Muta):** en los conjuntos que llegan a la vara o que no tienen dato para saberlo, se hace un solo cambio por vez, para no romper lo que funciona; apagar un anuncio y reemplazarlo cuenta como uno. En un conjunto que no llega a la vara se puede tocar más de una cosa.
 - **No apagar el único anuncio activo de un conjunto (Muta):** se lo reemplaza.
+- **Un tipo por resultado (Muta):** ningún conjunto queda afuera. Cada uno se mide con su propio resultado según su objetivo de optimización (la columna Resultados de Meta) y se compara solo con los de su mismo tipo: compras con compras, conversaciones con conversaciones. Dentro de cada tipo el método es el mismo; el de compras sigue la parte de e-commerce y el resto, la de leads o mensajes.
 
 ---
 

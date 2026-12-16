@@ -13,10 +13,13 @@ const fs = require('fs'), path = require('path');
 const dir = path.resolve(process.argv[2] || '.');
 const BORRADOR = process.argv.includes('--borrador');
 const leer = f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-const M = leer('metricas.json'), N = leer('narrativa.json');
+const { leerTipos } = require('./comun');
 const MINI = fs.existsSync(path.join(dir, 'miniaturas.json')) ? leer('miniaturas.json') : {};
 const ASSETS = path.join(__dirname, '..', 'assets');
 const b64 = f => 'data:image/png;base64,' + fs.readFileSync(path.join(ASSETS, f)).toString('base64');
+// Un informe por tipo de resultado. P es el prefijo de ids y clases (vacío en un informe de un solo tipo); S acota los selectores del script a su tipo.
+function renderTipo(M, N, MINI, P = '') {
+const S = P ? '#' + P + 'raiz ' : '';
 const LEADS = M.meta.modo === 'leads', R = M.reglas;
 const G = R.anuncios?.guarderia_gasto_en_cpas ?? 2; // gasto en CPA por debajo del cual un anuncio está en guardería
 const PLAT = ({ meta: 'Meta Ads', google: 'Google Ads', tiktok: 'TikTok Ads' })[M.meta.plataforma] || M.meta.plataforma;
@@ -58,11 +61,6 @@ const roasM = new Set(); JSON.stringify(M, (k, v) => { if (typeof v === 'number'
 M.anuncios.forEach(a => a.roas != null && roasM.add(a.roas.toFixed(2)));
 const textoN = JSON.stringify(N);
 [...textoN.matchAll(/ROAS(?: de| en| del| a)?(?: [a-záéíóú0-9 ]{0,20})? (\d{1,3},\d{2})/gi)].forEach(m => { const v = m[1].replace(',', '.'); if (![...roasM].some(x => Math.abs(+x - +v) < 0.015)) avisos.push(`La narrativa cita ROAS ${m[1]} y no está en las métricas: revisar que salga de resumen.txt`); });
-if (errores.length || avisos.length) {
-  console.error(`Validación: ${errores.length} error(es), ${avisos.length} aviso(s)`);
-  errores.forEach(e => console.error('  ERROR  ' + e)); avisos.forEach(e => console.error('  AVISO  ' + e));
-}
-if (errores.length && !BORRADOR) { console.error('No genero el informe: corregí narrativa.json (o usá --borrador para verlo igual).'); process.exit(2); }
 
 // ---------- gráficos SVG ----------
 const COL = ['#232323', '#FAD70B', '#8c8a84', '#B3401E', '#5c5a55', '#b8a008', '#c9c7c1', '#e0a48a'];
@@ -140,7 +138,7 @@ const casos = [...M.embudo.c7, ...Object.values(M.embudo.por_funcion).flat()].fi
 
 // Anuncios: miniaturas como clases CSS (la misma imagen se escribe una sola vez).
 const claseMini = {}, cssMini = [];
-Object.entries(MINI).forEach(([id, data]) => { let k = cssMini.findIndex(x => x === data); if (k < 0) { cssMini.push(data); k = cssMini.length - 1; } claseMini[id] = 'm' + k; });
+Object.entries(MINI).forEach(([id, data]) => { let k = cssMini.findIndex(x => x === data); if (k < 0) { cssMini.push(data); k = cssMini.length - 1; } claseMini[id] = P + 'm' + k; });
 const thumb = (a, chico) => claseMini[a.id] ? `<div class="th ${claseMini[a.id]}${chico ? ' chico' : ''}" role="img" aria-label="${esc(limpio(a.n))}"></div>` : `<div class="th sin${chico ? ' chico' : ''}">${chico ? '' : 'Sin imagen'}</div>`;
 const vsSeg = a => { const v = M.vara[a.funcion]; return v?.cpa && a.cpa ? a.cpa / v.cpa - 1 : null; };
 // Video y relevancia: dato para leer el anuncio (qué iterar), no cambia el estado.
@@ -204,7 +202,7 @@ const gruposHTML = GRUPOS.map(([e, t, d]) => {
   return `<div class="grp"><h3>${t} <span class="cnt">${l.length}</span></h3><p class="gd">${d}</p><div class="ads">${l.slice(0, max).map(card).join('')}</div>${l.length > max ? `<details><summary>Ver ${l.length - max} más</summary><div class="ads">${l.slice(max).map(card).join('')}</div></details>` : ''}</div>`;
 }).join('');
 const filaAd = a => `<tr data-e="${a.estado}"><td>${thumb(a, true)}</td><td><b>${esc(limpio(a.n))}</b><br><small>${esc(a.conjunto)} · ${NF[a.funcion]} · ${a.dias} días</small></td><td class="r" data-v="${a.spend}">${money(a.spend)}<br><small>${pct(a.share, 0)} del conjunto</small></td><td class="r" data-v="${a.pur}">${fmtN(a.pur)}</td><td class="r" data-v="${a.cpa ?? 1e15}">${money(a.cpa)}</td>${LEADS ? '' : `<td class="r" data-v="${a.roas ?? -1}">${a.pur ? f2(a.roas) : '-'}</td>`}<td class="r" data-v="${a.ctr ?? -1}">${pct(a.ctr, 2)}</td><td class="r" data-v="${a.cpc ?? 1e15}">${money(a.cpc)}</td>${LEADS ? '' : `<td class="r" data-v="${a.c_atc ?? 1e15}">${money(a.c_atc)}</td>`}<td class="r" data-v="${a.freq30 ?? -1}">${a.freq30 ? f2(a.freq30) : '-'}</td><td><span class="bdg e-${a.estado}">${esc(a.etiqueta)}</span>${a.rol_texto ? `<br><small>${esc(a.rol_texto)}</small>` : ''}</td></tr>`;
-const tablaAds = `<div class="flt" id="fl"><button class="chip" aria-pressed="true" data-e="">Todos</button>${GRUPOS.concat([['pocos_datos', 'Pocos datos'], ['normal', 'Normal']]).map(([e, t]) => [[].concat(e), t]).filter(([es]) => es.some(x => M.anuncios_por_estado[x])).map(([es, t]) => `<button class="chip" aria-pressed="false" data-e="${es.join(' ')}">${t} (${es.reduce((s, x) => s + (M.anuncios_por_estado[x] || 0), 0)})</button>`).join('')}</div><div class="tw"><table id="tad"><thead><tr><th></th><th>Anuncio</th><th class="r so">Inversión 30 d</th><th class="r so">${RES}</th><th class="r so">${LEADS ? 'Costo/res.' : 'CPA'}</th>${LEADS ? '' : '<th class="r so">ROAS</th>'}<th class="r so">CTR</th><th class="r so">CPC</th>${LEADS ? '' : '<th class="r so">C/carrito</th>'}<th class="r so">Frec.</th><th>Lectura</th></tr></thead><tbody>${[...M.anuncios].sort((a, b) => b.spend - a.spend).map(filaAd).join('')}</tbody></table></div>`;
+const tablaAds = `<div class="flt" id="${P}fl"><button class="chip" aria-pressed="true" data-e="">Todos</button>${GRUPOS.concat([['pocos_datos', 'Pocos datos'], ['normal', 'Normal']]).map(([e, t]) => [[].concat(e), t]).filter(([es]) => es.some(x => M.anuncios_por_estado[x])).map(([es, t]) => `<button class="chip" aria-pressed="false" data-e="${es.join(' ')}">${t} (${es.reduce((s, x) => s + (M.anuncios_por_estado[x] || 0), 0)})</button>`).join('')}</div><div class="tw"><table id="${P}tad"><thead><tr><th></th><th>Anuncio</th><th class="r so">Inversión 30 d</th><th class="r so">${RES}</th><th class="r so">${LEADS ? 'Costo/res.' : 'CPA'}</th>${LEADS ? '' : '<th class="r so">ROAS</th>'}<th class="r so">CTR</th><th class="r so">CPC</th>${LEADS ? '' : '<th class="r so">C/carrito</th>'}<th class="r so">Frec.</th><th>Lectura</th></tr></thead><tbody>${[...M.anuncios].sort((a, b) => b.spend - a.spend).map(filaAd).join('')}</tbody></table></div>`;
 
 // Conjuntos
 const narC = Object.fromEntries((N.conjuntos || []).map(c => [c.n, c]));
@@ -246,7 +244,6 @@ const monday = [
   '⚠️ Alertas:', ...N.alertas.map(x => '* ' + x), '', '✅ Acciones:', ...ACC.map(a => `${EM[a.categoria] || '*'} ${a.categoria.toUpperCase()}: ${a.frase} ${a.porque}${a.condicion ? ' · Condición: ' + a.condicion : ''}${a.reemplazo && a.tipo !== 'reemplazar_anuncio' ? ' · Plan: ' + a.reemplazo : ''}${a.banderas && a.banderas.length ? ' · Confirmado por quien corrió el análisis: ' + a.banderas.join('; ') : ''}`), '',
   'REVISAR próximo análisis:', ...N.verificar.map(x => '* ' + x)
 ].join('\n');
-fs.writeFileSync(path.join(dir, 'bitacora.txt'), monday);
 
 // ---------- HTML ----------
 const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -322,7 +319,7 @@ pre{white-space:pre-wrap;font-family:inherit;font-size:13px;background:var(--f);
 .btn{font:inherit;font-size:13px;font-weight:600;border:0;background:var(--p);color:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;margin-top:12px}
 .ft{background:var(--f);color:var(--g);border-top:1px solid var(--l);text-align:center;padding:28px 20px;font-size:13px}.ft small{display:block;margin-top:6px;font-size:12px}.ft .iso{width:34px;height:36px;margin:0 auto 10px;background:url("${b64('isologo-muta.png')}") center/contain no-repeat}.ft strong{color:var(--t)}
 .borr{background:var(--a);color:#fff;text-align:center;padding:8px;font-size:13px;font-weight:600}
-${cssMini.map((d, i) => `.m${i}{background-image:url("${d}")}`).join('\n')}
+${cssMini.map((d, i) => `.${P}m${i}{background-image:url("${d}")}`).join('\n')}
 @media (max-width:820px){.hd{padding:24px 18px}.hd h1{font-size:27px;max-width:none}.logo{position:static;margin-bottom:12px;background-position:left center}section{padding:26px 16px}.bar{padding:8px 16px}h2{font-size:22px}.ad{grid-template-columns:92px 1fr}.th{width:92px;height:122px}.ad dl{grid-template-columns:repeat(2,1fr)}}
 </style></head><body><div class="wrap">
 ${errores.length ? `<div class="borr">BORRADOR: la narrativa tiene ${errores.length} error(es) de validación</div>` : ''}
@@ -331,19 +328,19 @@ ${errores.length ? `<div class="borr">BORRADOR: la narrativa tiene ${errores.len
 <h1>${esc(N.titulo)}</h1>
 <p>Análisis del ${fecha(M.meta.fecha)} · semana móvil ${fecha(M.meta.ventanas.S4[0])} a ${fecha(M.meta.corte)} · 7, 14 y 30 días contra el período anterior</p>
 <div class="st">Estado sugerido: <b>${esc(N.estado_sugerido)}</b></div></header>
-<nav class="bar"><a href="#resumen">Resumen</a><a href="#segmentos">Por segmento</a><a href="#embudo">Embudo</a><a href="#semanas">Semana a semana</a><a href="#conjuntos">Conjuntos</a><a href="#anuncios">Anuncios</a>${M.tienda ? '<a href="#tienda">Tienda</a>' : ''}<a href="#alertas">Alertas</a><a href="#acciones">Próximos pasos</a><a href="#monday">Texto para la bitácora</a></nav>
+<nav class="bar"><a href="#${P}resumen">Resumen</a><a href="#${P}segmentos">Por segmento</a><a href="#${P}embudo">Embudo</a><a href="#${P}semanas">Semana a semana</a><a href="#${P}conjuntos">Conjuntos</a><a href="#${P}anuncios">Anuncios</a>${M.tienda ? `<a href="#${P}tienda">Tienda</a>` : ''}<a href="#${P}alertas">Alertas</a><a href="#${P}acciones">Próximos pasos</a><a href="#${P}monday">Texto para la bitácora</a></nav>
 
-<section id="resumen"><div class="sh"><span class="pn">01</span><h2>Resumen ejecutivo</h2></div>
+<section id="${P}resumen"><div class="sh"><span class="pn">01</span><h2>Resumen ejecutivo</h2></div>
 <p class="intro">${esc(N.estado_motivo)}</p>
 <ul class="lead">${N.resumen.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
 ${glosarioHTML}
 <div class="tg" role="group" aria-label="Ventana"><button data-v="c7" aria-pressed="true">7 vs 7</button><button data-v="c14" aria-pressed="false">14 vs 14</button><button data-v="c30" aria-pressed="false">30 vs 30</button></div>
 ${['c7', 'c14', 'c30'].map(w => `<div class="vw tiles${w === 'c7' ? ' on' : ''}" data-v="${w}">${tiles(w)}</div>`).join('')}
 ${M.tienda ? `<div class="tiles" style="margin-top:12px">${tilesTienda()}</div>` : ''}
-<p class="intro" style="margin-top:12px;font-size:12.5px">Solo campañas de ${LEADS ? 'leads o mensajes' : 'venta'}. El período anterior toma los mismos conjuntos que siguen activos${M.apagados.length ? `; ${M.apagados.length} conjunto(s) apagado(s) se listan en Conjuntos` : ''}.</p>
+<p class="intro" style="margin-top:12px;font-size:12.5px">${M.meta.tipo ? `Solo los conjuntos cuyo resultado en Meta es ${esc(M.meta.tipo.nombre.toLowerCase())}` : `Solo campañas de ${LEADS ? 'leads o mensajes' : 'venta'}`}. El período anterior toma los mismos conjuntos que siguen activos${M.apagados.length ? `; ${M.apagados.length} conjunto(s) apagado(s) se listan en Conjuntos` : ''}.</p>
 ${M.contexto.length ? `<div class="box bk"><h4>Contexto de la cuenta</h4><ul>${M.contexto.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</section>
 
-<section id="segmentos"><div class="sh"><span class="pn">02</span><h2>Meta por segmento</h2></div>
+<section id="${P}segmentos"><div class="sh"><span class="pn">02</span><h2>Meta por segmento</h2></div>
 <p class="intro">${esc(N.segmentos)}</p>
 <h3>La vara de medición</h3><p class="intro">Cada anuncio se compara contra el ${LEADS ? 'costo por resultado' : 'CPA'} de su segmento, nunca contra el promedio de la cuenta.</p>${vara}
 ${(M.avisos || []).length ? `<div class="box bg"><h4>Avisos sobre los datos</h4><ul>${M.avisos.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
@@ -352,60 +349,123 @@ ${(M.avisos || []).length ? `<div class="box bg"><h4>Avisos sobre los datos</h4>
 <p class="intro" style="font-size:12px;margin-top:6px">* Frecuencia aproximada: un segmento con varios conjuntos suma alcances que se pisan.</p>
 ${repartoMeta && !LEADS ? `<div class="cc" style="margin-top:16px"><h3>A quién le gasta cada conjunto</h3><p class="sub">Públicos de Meta, últimos 30 días</p>${repartoMeta}<div class="ley">${Object.values(SEGC).map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}</div></div>` : ''}</section>
 
-<section id="embudo"><div class="sh"><span class="pn">03</span><h2>Lectura del embudo</h2></div>
+<section id="${P}embudo"><div class="sh"><span class="pn">03</span><h2>Lectura del embudo</h2></div>
 <p class="intro">${esc(N.embudo)}</p>
 <div class="grid2"><div class="cc"><h3>Pasos del embudo · 7 días</h3><p class="sub">Qué porcentaje pasa de una etapa a la siguiente</p>${embudoSvg('c7')}</div>
 <div class="cc"><h3>Costo de cada etapa por semana</h3><p class="sub">Índice: primera semana = 100</p>${lineas((LEADS ? [['cpc', 'CPC saliente'], ['cpa', 'Costo por resultado']] : [['cpc', 'CPC saliente'], ['c_atc', 'Carrito'], ['c_ic', 'Pago iniciado'], ['cpa', 'Compra']]).map(([k, l], i) => ({ label: l, color: ['#8c8a84', '#FAD70B', '#5c5a55', '#B3401E'][i], data: M.semanas.map(s => s.total[k] && M.semanas[0].total[k] ? s.total[k] / M.semanas[0].total[k] * 100 : null) })), semLab, v => fmtN(v))}</div></div>
 ${casos.length ? `<div class="box bg"><h4>Casos detectados</h4><ul>${casos.map(c => `<li><b>Caso ${c.caso}</b> (${esc(c.donde)}): ${esc(c.txt)}</li>`).join('')}</ul></div>` : '<div class="box bo"><h4>Sin quiebres en el embudo</h4><p>Ninguna etapa cayó lo suficiente para encuadrar en los casos A a D.</p></div>'}</section>
 
-<section id="semanas"><div class="sh"><span class="pn">04</span><h2>Semana a semana</h2></div>
+<section id="${P}semanas"><div class="sh"><span class="pn">04</span><h2>Semana a semana</h2></div>
 <p class="intro">Cuatro semanas móviles cerradas al ${fecha(M.meta.corte)} (nunca semanas calendario).</p>
 <div class="grid2">${LEADS ? '' : [['frio', 'ROAS de frío por conjunto'], ['rmk', 'ROAS de remarketing por conjunto']].map(([g, t]) => { const cs = M.conjuntos.filter(c => g === 'frio' ? c.funcion === 'frio' : c.funcion !== 'frio'); if (!cs.length) return ''; const fs = g === 'frio' ? ['frio'] : ['tibio', 'caliente']; return `<div class="cc"><h3>${t}</h3><p class="sub">Venta atribuida por Meta sobre inversión · separados porque el remarketing tiene otra escala</p>${lineas([...cs.map(c => ({ label: c.n, color: COL[M.conjuntos.indexOf(c) % COL.length], data: M.semanas.map(s => s.conjuntos[c.n]?.roas ?? null) })), ...fs.filter(f => M.semanas.some(s => s.por_funcion[f])).map(f => ({ label: 'Total ' + NF[f].toLowerCase(), color: '#5C6F73', dash: true, data: M.semanas.map(s => s.por_funcion[f]?.roas ?? null) }))], semLab, v => fmtN(v, 1))}</div>`; }).join('')}
 <div class="cc"><h3>${CPAt} por conjunto</h3><p class="sub">Más bajo es mejor</p>${lineas([...M.conjuntos.map((c, i) => ({ label: c.n, color: COL[i % COL.length], data: M.semanas.map(s => s.conjuntos[c.n]?.cpa ?? null) })), { label: 'Total', color: '#5C6F73', dash: true, data: M.semanas.map(s => s.total.cpa) }], semLab, money)}</div>
 <div class="cc"><h3>Inversión por segmento</h3><p class="sub">Por semana</p>${barras(semLab, funcs.map((f, i) => ({ label: NF[f], color: ['#232323', '#FAD70B', '#5c5a55'][i], data: M.semanas.map(s => s.por_funcion[f]?.spend ?? 0) })), money)}</div></div></section>
 
-<section id="conjuntos"><div class="sh"><span class="pn">05</span><h2>Conjuntos</h2></div>
+<section id="${P}conjuntos"><div class="sh"><span class="pn">05</span><h2>Conjuntos</h2></div>
 <p class="intro">Presupuesto: nunca más de ${pct(M.limite_presupuesto, 0)} por cambio en ${esc(PLAT)}, ni para subir ni para bajar.</p>
 <div class="sets">${conjHTML}</div>
 ${(M.notas_estructura || []).filter(x => !x.ya_avisado).length ? `<div class="box bg"><h4>Notas de estructura</h4><ul>${M.notas_estructura.filter(x => !x.ya_avisado).map(x => `<li>${esc(x.texto)}</li>`).join('')}</ul></div>` : ''}
 ${moverTxt ? `<div class="box bk"><h4>Lo que dicen las reglas de presupuesto</h4><ul>${moverTxt}</ul></div>` : ''}
 ${M.apagados.length ? `<div class="box bg"><h4>Conjuntos apagados</h4><ul>${M.apagados.map(a => `<li>${esc(a.n)} (${NF[a.funcion]}): invirtió ${money(a.k.spend)} en los 30 días anteriores${LEADS ? '' : ` con ROAS ${f2(a.k.roas)}`} y hoy no entrega. No se le proponen cambios; si no está claro por qué se pausó, se pregunta.</li>`).join('')}</ul></div>` : ''}</section>
 
-<section id="anuncios"><div class="sh"><span class="pn">06</span><h2>Diagnóstico de anuncios</h2></div>
+<section id="${P}anuncios"><div class="sh"><span class="pn">06</span><h2>Diagnóstico de anuncios</h2></div>
 <p class="intro">${esc(N.anuncios)}</p>
 ${gruposHTML}
 ${M.replicar.length ? `<div class="box bk"><h4>Ganadores para duplicar en otro conjunto de la misma función</h4><ul>${M.replicar.map(r => `<li>${esc(limpio(r.anuncio))}: gana en ${esc(r.de)} y no está en ${esc(r.a)}.</li>`).join('')}</ul></div>` : ''}
-<h3>Todos los anuncios · 30 días</h3><p class="intro">Tocá un encabezado para ordenar. ${M.anuncios.length} anuncios con gasto en campañas de ${LEADS ? 'leads' : 'venta'}.</p>${tablaAds}</section>
+<h3>Todos los anuncios · 30 días</h3><p class="intro">Tocá un encabezado para ordenar. ${M.anuncios.length} anuncios con gasto ${M.meta.tipo ? `en conjuntos de ${esc(M.meta.tipo.nombre.toLowerCase())}` : `en campañas de ${LEADS ? 'leads' : 'venta'}`}.</p>${tablaAds}</section>
 
-${M.tienda ? `<section id="tienda"><div class="sh"><span class="pn">07</span><h2>Lo que dice la tienda</h2></div><p class="intro">${esc(N.tienda)}</p>${tiendaHTML}</section>` : ''}
+${M.tienda ? `<section id="${P}tienda"><div class="sh"><span class="pn">07</span><h2>Lo que dice la tienda</h2></div><p class="intro">${esc(N.tienda)}</p>${tiendaHTML}</section>` : ''}
 
-<section id="alertas"><div class="sh"><span class="pn">${M.tienda ? '08' : '07'}</span><h2>Alertas</h2></div>
+<section id="${P}alertas"><div class="sh"><span class="pn">${M.tienda ? '08' : '07'}</span><h2>Alertas</h2></div>
 <p class="intro">Las tres que cambian decisiones esta semana.</p>
 <div class="al">${N.alertas.map(x => `<div>${esc(x)}</div>`).join('')}</div>
 <details><summary>Todas las alertas del motor (${M.alertas.length})</summary><ul>${M.alertas.map(a => `<li><b>${a.nivel}</b> · ${esc(a.txt)}</li>`).join('')}</ul></details></section>
 
-<section id="acciones"><div class="sh"><span class="pn">${M.tienda ? '09' : '08'}</span><h2>Próximos pasos</h2></div>
+<section id="${P}acciones"><div class="sh"><span class="pn">${M.tienda ? '09' : '08'}</span><h2>Próximos pasos</h2></div>
 <p class="intro">Cada acción con su porqué y el número que la sostiene o la corta.</p>${VA.fuera_de_regla.length ? `<div class="box ba"><h4>Fuera de regla</h4><ul>${VA.fuera_de_regla.map(x => `<li>${esc(x.frase)} Cambia más del ${pct(M.limite_presupuesto, 0)} permitido: ${esc(x.porque)}</li>`).join('')}</ul></div>` : ''}${accHTML}
 ${preguntas.length ? `<div class="box bg"><h4>Preguntas de control</h4><ul>${preguntas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-<div class="box ba"><h4>Para verificar antes de ejecutar</h4><ul class="chk">${N.verificar.map((x, i) => `<li><input type="checkbox" id="v${i}"><label for="v${i}">${esc(x)}</label></li>`).join('')}</ul></div></section>
+<div class="box ba"><h4>Para verificar antes de ejecutar</h4><ul class="chk">${N.verificar.map((x, i) => `<li><input type="checkbox" id="${P}v${i}"><label for="${P}v${i}">${esc(x)}</label></li>`).join('')}</ul></div></section>
 
-<section id="monday"><div class="sh"><span class="pn">${M.tienda ? '10' : '09'}</span><h2>Texto para la bitácora</h2></div>
+<section id="${P}monday"><div class="sh"><span class="pn">${M.tienda ? '10' : '09'}</span><h2>Texto para la bitácora</h2></div>
 <p class="intro">El análisis en el formato de la bitácora, para pegar como update una vez validado.</p>
-<pre id="mt">${esc(monday)}</pre><button class="btn" id="cp">Copiar texto</button></section>
+<pre id="${P}mt">${esc(monday)}</pre><button class="btn" id="${P}cp">Copiar texto</button></section>
 <footer class="ft"><div class="iso"></div>Análisis de <strong>Muta Digital</strong> con datos de ${esc(PLAT)}${M.tienda ? ' y de GA4' : ''} al ${fecha(M.meta.corte)}. Borrador para validar: las decisiones las toma el equipo.<br><small>Método de análisis: Lisandro Ramos (QMR)</small></footer>
 </div>
 <script>
-document.querySelectorAll('.tg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tg button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('.vw').forEach(v=>v.classList.toggle('on',v.dataset.v===b.dataset.v))});
-document.querySelectorAll('#fl .chip').forEach(b=>b.onclick=()=>{document.querySelectorAll('#fl .chip').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('#tad tbody tr').forEach(r=>r.style.display=!b.dataset.e||b.dataset.e.split(' ').includes(r.dataset.e)?'':'none')});
-document.querySelectorAll('#tad th.so').forEach(th=>{let d=-1;th.onclick=()=>{const i=[...th.parentNode.children].indexOf(th),tb=document.querySelector('#tad tbody');d=-d;[...tb.rows].sort((a,b)=>(parseFloat(a.cells[i].dataset.v)-parseFloat(b.cells[i].dataset.v))*d).forEach(r=>tb.appendChild(r))}});
-const K='muta-chk-${esc(M.meta.cliente)}-${M.meta.fecha}';let st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
-document.querySelectorAll('.chk input').forEach(i=>{i.checked=!!st[i.id];i.onchange=()=>{st[i.id]=i.checked;try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}});
-document.getElementById('cp').onclick=e=>{const t=document.getElementById('mt').textContent;const ok=()=>e.target.textContent='Copiado';try{navigator.clipboard.writeText(t).then(ok,()=>e.target.textContent='Seleccioná el texto y copiá con Ctrl+C')}catch(x){e.target.textContent='Seleccioná el texto y copiá con Ctrl+C'}};
+document.querySelectorAll('${S}.tg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('${S}.tg button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('${S}.vw').forEach(v=>v.classList.toggle('on',v.dataset.v===b.dataset.v))});
+document.querySelectorAll('#${P}fl .chip').forEach(b=>b.onclick=()=>{document.querySelectorAll('#${P}fl .chip').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('#${P}tad tbody tr').forEach(r=>r.style.display=!b.dataset.e||b.dataset.e.split(' ').includes(r.dataset.e)?'':'none')});
+document.querySelectorAll('#${P}tad th.so').forEach(th=>{let d=-1;th.onclick=()=>{const i=[...th.parentNode.children].indexOf(th),tb=document.querySelector('#${P}tad tbody');d=-d;[...tb.rows].sort((a,b)=>(parseFloat(a.cells[i].dataset.v)-parseFloat(b.cells[i].dataset.v))*d).forEach(r=>tb.appendChild(r))}});
+const K='muta-chk-${esc(M.meta.cliente)}-${M.meta.fecha}${P ? '-' + (M.meta.tipo?.clave || P) : ''}';let st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
+document.querySelectorAll('${S}.chk input').forEach(i=>{i.checked=!!st[i.id];i.onchange=()=>{st[i.id]=i.checked;try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}});
+document.getElementById('${P}cp').onclick=e=>{const t=document.getElementById('${P}mt').textContent;const ok=()=>e.target.textContent='Copiado';try{navigator.clipboard.writeText(t).then(ok,()=>e.target.textContent='Seleccioná el texto y copiá con Ctrl+C')}catch(x){e.target.textContent='Seleccioná el texto y copiá con Ctrl+C'}};
 </script></body></html>`;
-const out = path.join(dir, N.archivo || `analisis-${(M.meta.cliente || 'cuenta').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${M.meta.fecha}.html`);
-fs.writeFileSync(out, html);
-// Versión para publicar como Artifact: sin doctype/html/head/body (el visor pone su propio esqueleto).
-const pub = html.replace(/^<!doctype html><html lang="es"><head>/, '').replace('</head><body>', '').replace('</body></html>', '');
-fs.writeFileSync(out.replace(/.html$/, '.publicar.html'), pub);
-new Function(html.split('<script>')[1].split('</script>')[0]);
-console.log(`OK ${path.basename(out)} · ${Math.round(html.length / 1024)} KB · ${Object.keys(claseMini).length} miniaturas · bitacora.txt${errores.length ? ' · BORRADOR' : ''}`);
+return { html, monday, errores, avisos, miniaturas: Object.keys(claseMini).length };
+}
+
+// ---------- salida ----------
+const escH = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fechaH = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '-';
+const archivoDe = (M, N) => path.join(dir, N.archivo || `analisis-${(M.meta.cliente || 'cuenta').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${M.meta.fecha}.html`);
+function escribir(out, html, miniaturas, conErrores) {
+  fs.writeFileSync(out, html);
+  // Versión para publicar como Artifact: sin doctype/html/head/body (el visor pone su propio esqueleto).
+  const pub = html.replace(/^<!doctype html><html lang="es"><head>/, '').replace('</head><body>', '').replace('</body></html>', '');
+  fs.writeFileSync(out.replace(/.html$/, '.publicar.html'), pub);
+  new Function(html.split('<script>')[1].split('</script>')[0]);
+  console.log(`OK ${path.basename(out)} · ${Math.round(html.length / 1024)} KB · ${miniaturas} miniaturas · bitacora.txt${conErrores ? ' · BORRADOR' : ''}`);
+}
+const reportar = (et, r) => {
+  if (!r.errores.length && !r.avisos.length) return;
+  console.error(`${et}Validación: ${r.errores.length} error(es), ${r.avisos.length} aviso(s)`);
+  r.errores.forEach(e => console.error('  ERROR  ' + e)); r.avisos.forEach(e => console.error('  AVISO  ' + e));
+};
+const NO_GENERO = 'No genero el informe: corregí narrativa.json (o usá --borrador para verlo igual).';
+const TIPOS = leerTipos(dir);
+if (!TIPOS) {
+  const M = leer('metricas.json'), N = leer('narrativa.json');
+  const r = renderTipo(M, N, MINI);
+  reportar('', r);
+  if (r.errores.length && !BORRADOR) { console.error(NO_GENERO); process.exit(2); }
+  fs.writeFileSync(path.join(dir, 'bitacora.txt'), r.monday);
+  escribir(archivoDe(M, N), r.html, r.miniaturas, r.errores.length);
+} else {
+  // Un informe con una pestaña por tipo de resultado. Cada tipo trae su narrativa.json en tipos/<clave>/ y su propia vara.
+  const faltan = TIPOS.filter(t => !fs.existsSync(path.join(dir, 'tipos', t.clave, 'narrativa.json'))).map(t => `tipos/${t.clave}/narrativa.json`);
+  if (faltan.length) { console.error('Falta la narrativa de cada tipo: ' + faltan.join(', ') + ' (una por tipo, escrita desde su sección de resumen.txt).'); process.exit(2); }
+  const partes = TIPOS.map((t, i) => {
+    const td = path.join(dir, 'tipos', t.clave);
+    const M = JSON.parse(fs.readFileSync(path.join(td, 'metricas.json'), 'utf8')), N = JSON.parse(fs.readFileSync(path.join(td, 'narrativa.json'), 'utf8'));
+    const r = renderTipo(M, N, MINI, TIPOS.length > 1 ? `t${i}-` : '');
+    reportar(`[${t.nombre}] `, r);
+    fs.writeFileSync(path.join(td, 'bitacora.txt'), r.monday);
+    return { t, M, N, r, td };
+  });
+  const errores = partes.reduce((s, p) => s + p.r.errores.length, 0);
+  if (errores && !BORRADOR) { console.error(NO_GENERO); process.exit(2); }
+  fs.writeFileSync(path.join(dir, 'bitacora.txt'), partes.map(p => `${'='.repeat(50)}\n${p.t.nombre.toUpperCase()}\n${'='.repeat(50)}\n${p.r.monday}`).join('\n\n'));
+  const M0 = partes[0].M;
+  const out = path.join(dir, `analisis-${(M0.meta.cliente || 'cuenta').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${M0.meta.fecha}.html`);
+  const minis = partes.reduce((s, p) => s + p.r.miniaturas, 0);
+  if (partes.length === 1) escribir(out, partes[0].r.html, minis, errores);
+  else {
+    const h0 = partes[0].r.html, ent = (h, a, b) => h.slice(h.indexOf(a), h.indexOf(b));
+    const css = partes.slice(1).map(p => { const h = p.r.html; return h.slice(h.indexOf('<style>') + 8, h.indexOf('</style>')).split('\n').filter(l => /^\.t\d+-m\d+\{/.test(l)).join('\n'); }).filter(Boolean).join('\n');
+    const cssTipos = `.tipos{display:flex;flex-wrap:wrap;gap:8px;padding:0 48px 22px;background:#232323}.tipos button{font:inherit;font-size:13.5px;font-weight:600;border:1px solid #5c5a55;background:none;color:#fff;border-radius:12px;padding:7px 14px;cursor:pointer;text-align:left}.tipos button small{display:block;font-size:11.5px;font-weight:400;color:#c9c7c1}.tipos button[aria-selected=true]{background:var(--d);color:#232323;border-color:var(--d)}.tipos button[aria-selected=true] small{color:#232323}.tipo:not(.on){display:none}.tcab{padding:26px 48px 4px}.tcab .k{color:var(--g)}.tcab h2{font-size:25px}.tcab .st{background:var(--f);color:var(--t)}.tcab .st b{color:var(--t)}@media (max-width:820px){.tipos{padding:0 18px 18px}.tcab{padding:20px 16px 4px}}`;
+    const cuerpo = partes.map((p, i) => `<div class="tipo${i ? '' : ' on'}" id="t${i}-raiz"><div class="tcab"><p class="k">Resultado: ${escH(p.t.nombre)} · ${p.t.conjuntos.length} conjunto(s) · ${Math.round(p.t.pct_30d * 100)}% del gasto de 30 días</p><h2>${escH(p.N.titulo)}</h2><div class="st">Estado sugerido: <b>${escH(p.N.estado_sugerido)}</b></div></div>\n${ent(p.r.html, '<nav class="bar">', '<footer class="ft">')}</div>\n`).join('');
+    const tabs = `<div class="tipos" role="tablist" aria-label="Tipo de resultado">${partes.map((p, i) => `<button role="tab" data-t="t${i}-" aria-selected="${i === 0}">${escH(p.t.nombre)}<small>${p.t.conjuntos.length} conjunto(s) · ${Math.round(p.t.pct_30d * 100)}% del gasto</small></button>`).join('')}</div>`;
+    const cab = `<header class="hd"><div class="logo" role="img" aria-label="Muta Digital"></div>
+<p class="k">Revisión semanal de cuenta · Meta Ads · Borrador para validar</p>
+<h1>${escH(M0.meta.cliente || 'Cuenta')}: un análisis por tipo de resultado</h1>
+<p>Análisis del ${fechaH(M0.meta.fecha)} · semana móvil ${fechaH(M0.meta.ventanas.S4[0])} a ${fechaH(M0.meta.corte)} · cada conjunto se mide con el resultado de su objetivo y se compara solo con los de su mismo tipo</p></header>
+${tabs}`;
+    const scripts = partes.map(p => '{' + p.r.html.split('<script>')[1].split('</script>')[0] + '}').join('\n');
+    const tabJs = `document.querySelectorAll('.tipos button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tipos button').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.tipo').forEach(t=>t.classList.toggle('on',t.id===b.dataset.t+'raiz'));window.scrollTo(0,0)});`;
+    let html = h0.replace(/<title>[^<]*<\/title>/, `<title>${escH(M0.meta.cliente || 'Cuenta')} · Análisis ${fechaH(M0.meta.fecha)}</title>`)
+      .replace('@media (max-width:820px)', (css ? css + '\n' : '') + cssTipos + '\n@media (max-width:820px)')
+      .replace(/<div class="borr">[^<]*<\/div>/, '');
+    const a = html.indexOf('<header class="hd">'), b = html.indexOf('<footer class="ft">');
+    html = html.slice(0, a) + (errores ? `<div class="borr">BORRADOR: la narrativa tiene ${errores} error(es) de validación</div>\n` : '') + cab + '\n' + cuerpo + html.slice(b);
+    html = html.slice(0, html.indexOf('<script>') + 8) + '\n' + scripts + '\n' + tabJs + '\n' + html.slice(html.indexOf('</script>'));
+    escribir(out, html, minis, errores);
+  }
+}

@@ -450,6 +450,62 @@ function conector() {
   ok(pn(cj2, 'Frio Interaccion IG 365 | Ventas')?.funcion === 'excluir' && pn(cj2, 'Interaccion perfil IG')?.funcion === 'excluir', 'conector: sin optimization_goal (crudo viejo) cae al criterio anterior por el nombre');
 }
 
+// Tipos de resultado: cada conjunto se mide con el resultado de su objetivo ("results" del conector) y se compara solo con los de su tipo.
+// El tipo compras tiene que dar exactamente lo mismo que el análisis de un solo resultado; el resto ya no queda afuera.
+function tiposDeResultado() {
+  const src = path.join(BASE, 'conector');
+  const { resultadoDe, compras } = require(path.join(S, 'comun'));
+  const nuevo = n => { const d = path.join(BASE, n); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); fs.cpSync(path.join(src, 'conector'), path.join(d, 'conector'), { recursive: true }); return d; };
+  const leer = (d, a) => JSON.parse(fs.readFileSync(path.join(d, a), 'utf8')), grabar = (d, a, o) => fs.writeFileSync(path.join(d, a), JSON.stringify(o, null, 1));
+  const confirmar = d => { const c = leer(d, 'config.json'); c.conjuntos_confirmados = true; grabar(d, 'config.json', c); };
+  const cfg0 = { cliente: 'Cuenta Demo', plataforma: 'meta', modo: 'ecommerce', cuentas: { meta: 'act_999', ga4: 'properties/555' }, fecha_analisis: FECHA, contexto: ['demo'], moneda: 'USD', corrida_anterior: null };
+  // Referencia: las mismas respuestas sin "results" (un solo resultado, como el método original).
+  const ref = nuevo('tipos-ref'); grabar(ref, 'config.json', cfg0);
+  correr('consultas.js', ref); correr('convertir.js', ref); correr('armar.js', ref); confirmar(ref);
+  const refOk = correr('armar.js', ref).code === 0 && correr('calcular.js', ref).code === 0;
+  ok(!fs.existsSync(path.join(ref, 'tipos.json')), 'tipos: sin "results" en la respuesta (Meta redes) sigue el análisis de un solo resultado');
+  const d = nuevo('tipos'); grabar(d, 'config.json', cfg0);
+  const c = correr('consultas.js', d), Q = leer(d, 'consultas.json');
+  ok(c.code === 0 && Q.consultas.length === 13 && ['conjuntos-diario.json', 'anuncios-diario.json', 'segmentos-ult30.json', 'segmentos-S4.json'].every(a => Q.consultas.find(x => x.archivo === a).fields.includes('results')), 'tipos: las consultas por día y por público piden "results"');
+  // "results" con la forma real del conector: 101 y 103 compran; 102 (visitas al perfil) trae su propio resultado; "Not available" vale 0.
+  const IND = { 101: 'actions:offsite_conversion.fb_pixel_purchase', 103: 'actions:offsite_conversion.fb_pixel_purchase', 102: 'profile_visit_view' };
+  fs.readdirSync(path.join(d, 'conector')).filter(x => /^(conjuntos-diario|segmentos|anuncios-diario)/.test(x)).forEach(a => {
+    const ruta = path.join(d, 'conector', a), o = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+    const filas = JSON.parse(o.ad_entities).map(r => {
+      const set = String(r.adset_id ?? r.id), n = set === '102' ? Math.round(+r.amount_spent.value * 3) : compras(r).pur;
+      return { ...r, results: r.user_segment_key === 'existing' && set === '102' ? { indicator: IND[set], value: 'Not available' } : { indicator: IND[set], values: [{ attribution_windows: ['default'], value: String(n) }] } };
+    });
+    fs.writeFileSync(ruta, JSON.stringify({ ...o, ad_entities: JSON.stringify(filas) }));
+  });
+  ok(resultadoDe({ results: { indicator: 'x', value: 'Not available' } }).n === 0 && resultadoDe({ results: { indicator: 'x', values: [{ attribution_windows: ['default'], value: '364' }] } }).n === 364, 'tipos: "results" se lee de "values" (ventana default) y "Not available" vale 0');
+  const cv = correr('convertir.js', d), T = fs.existsSync(path.join(d, 'tipos.json')) ? leer(d, 'tipos.json') : [];
+  ok(cv.code === 0 && T.map(t => t.clave).join() === 'compras,visitas-perfil' && T[0].conjuntos.join() === '101,103' && T[1].conjuntos.join() === '102' && T[1].modo === 'leads', `tipos: convertir.js separa los conjuntos por el resultado de su objetivo (${T.map(t => t.clave + ':' + t.conjuntos).join(' · ')}) ${cv.code ? cv.out : ''}`);
+  const a1 = correr('armar.js', d), cj = leer(d, 'config.json').conjuntos;
+  ok(a1.code === 3 && Object.keys(cj).sort().join() === '101,102,103' && Object.values(cj).every(x => x.funcion !== 'excluir') && cj['102'].tipo === 'visitas-perfil' && cj['101'].tipo === 'compras', 'tipos: armar.js propone la función de todos los conjuntos, sin excluir ninguno, y anota el tipo de cada uno');
+  confirmar(d);
+  const a2 = correr('armar.js', d);
+  const DC = a2.code ? null : leer(path.join(d, 'tipos', 'compras'), 'datos.json'), DV = a2.code ? null : leer(path.join(d, 'tipos', 'visitas-perfil'), 'datos.json');
+  ok(DC && Object.values(DC.conjuntos).map(x => x.id).sort().join() === '101,103' && Object.values(DV.conjuntos).map(x => x.id).join() === '102' && DV.tipo.clave === 'visitas-perfil' && DV.modo === 'leads' && DC.modo === 'ecommerce', `tipos: cada tipo arma su datos.json solo con sus conjuntos ${a2.code ? a2.out : ''}`);
+  ok(leer(path.join(d, 'tipos', 'compras'), 'consultas.json').ga4 && leer(path.join(d, 'tipos', 'visitas-perfil'), 'consultas.json').ga4 === null, 'tipos: el cruce con GA4 va solo al tipo de la venta');
+  const k = correr('calcular.js', d), res = k.code ? '' : fs.readFileSync(path.join(d, 'resumen.txt'), 'utf8');
+  ok(k.code === 0 && /TIPO: Compras/.test(res) && /TIPO: Visitas al perfil/.test(res) && /en esta hoja son visitas al perfil/.test(res), `tipos: calcular.js arma una hoja de números con una sección por tipo ${k.code ? k.out : ''}`);
+  const MC = k.code ? null : leerM(path.join(d, 'tipos', 'compras')), MV = k.code ? null : leerM(path.join(d, 'tipos', 'visitas-perfil')), MR = refOk ? leerM(ref) : null;
+  const firma = M => JSON.stringify([M.anuncios.map(a => [a.id, a.estado, a.motivo, a.spend, a.pur]), M.conjuntos.map(x => [x.id, x.funcion, x.k30.cpa]), M.vara, M.alertas.map(a => a.txt)]);
+  ok(MC && MR && firma(MC) === firma(MR), 'tipos: el tipo compras da los mismos estados, varas y alertas que el análisis de un solo resultado');
+  ok(MV && MV.conjuntos[0].k30.pur === Math.round(40 * 3) * 30 && MV.anuncios.length === 1 && MV.anuncios[0].id === '1021' && MV.W.ult30.roas === null, `tipos: el conjunto de visitas al perfil se analiza con su resultado (${MV?.conjuntos[0]?.k30.pur})`);
+  const nar = (M, n) => ({ titulo: n, estado_sugerido: 'Prueba', estado_motivo: 'Demo.', resumen: ['Uno.', 'Dos.', 'Tres.'], segmentos: 'S.', embudo: 'E.', conjuntos: M.conjuntos.map(x => ({ n: x.n, lectura: 'L.' })), anuncios: 'A.', tienda: M.tienda ? 'T.' : undefined, alertas: ['A1', 'A2'], acciones: ['escalar', 'sostener', 'testear', 'corregir'].map(t => ({ tipo: 'mantener', categoria: t, conjunto_id: M.conjuntos[0].n, porque: 'P.', condicion: 'C.' })), verificar: ['V.'] });
+  const r0 = correr('render.js', d);
+  ok(r0.code !== 0 && /tipos\/compras\/narrativa\.json/.test(r0.out), 'tipos: render.js pide una narrativa por tipo');
+  if (MC && MV) { grabar(path.join(d, 'tipos', 'compras'), 'narrativa.json', nar(MC, 'Ventas demo')); grabar(path.join(d, 'tipos', 'visitas-perfil'), 'narrativa.json', nar(MV, 'Perfil demo')); }
+  fs.writeFileSync(path.join(d, 'miniaturas.json'), '{}');
+  const r = correr('render.js', d), html = r.code ? '' : fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => /^analisis-.*\d\.html$/.test(f))), 'utf8');
+  ok(r.code === 0 && /class="tipos"/.test(html) && /id="t0-raiz"/.test(html) && /id="t1-raiz"/.test(html) && /id="t1-fl"/.test(html) && /Ventas demo/.test(html) && /Perfil demo/.test(html) && /VISITAS AL PERFIL/.test(fs.readFileSync(path.join(d, 'bitacora.txt'), 'utf8')), `tipos: render.js arma un informe con una pestaña por tipo y una bitácora con los dos ${r.code ? r.out : ''}`);
+  // Semana siguiente: la corrida anterior de cada tipo se lee de su carpeta (capilla a poda mira la semana nueva del mismo tipo).
+  const cfg2 = leer(d, 'config.json'); cfg2.corrida_anterior = '.'; grabar(d, 'config.json', cfg2);
+  correr('armar.js', d);
+  ok(leer(path.join(d, 'tipos', 'visitas-perfil'), 'config.json').corrida_anterior === path.join(d, 'tipos', 'visitas-perfil', 'metricas.json'), 'tipos: la corrida anterior de cada tipo apunta a la carpeta de su tipo');
+}
+
 // Controles de la ronda 1 del árbitro que necesitan el circuito del conector (convertir, armar, calcular).
 function ronda1() {
   const src = path.join(BASE, 'conector');
@@ -536,6 +592,7 @@ console.log('Prueba de revision-semanal-meta-ads');
 ['ecommerce', 'leads'].forEach(cuenta);
 escenarios();
 conector();
+tiposDeResultado();
 ronda1();
 if (!process.argv.includes('--dejar')) fs.rmSync(BASE, { recursive: true, force: true });
 // Segunda prueba: el validador de acciones (campos fijos). Una sola corrida dice "Todo OK" de todo.

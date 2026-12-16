@@ -21,7 +21,10 @@ const modo = cfg.modo || 'ecommerce';
 if (modo === 'leads' && !cfg.resultado) { console.error('En modo leads, config.resultado tiene que decir qué campo del conector es el resultado (por ejemplo "lead" o "results"; se valida con ads_get_field_context).'); process.exit(1); }
 const cuenta = String(cfg.cuentas?.meta || '').replace(/^act_/, '');
 if (!cuenta) { console.error('Falta config.cuentas.meta (ID numérico de la cuenta publicitaria).'); process.exit(1); }
-const M = modo === 'leads' ? M_CONECTOR.leads(cfg.resultado) : M_CONECTOR.ecommerce;
+// Se piden siempre las compras y "results" (el resultado de cada conjunto según su objetivo de optimización): con "results"
+// cada conjunto se mide por su propio resultado y se compara con los de su mismo tipo. El campo del modo leads se sigue pidiendo
+// para el conector Meta redes, que no trae "results".
+const M = [...new Set([...M_CONECTOR.ecommerce, ...(modo === 'leads' ? [cfg.resultado] : []), 'results'])];
 const ALCANCE = ['amount_spent', 'reach', 'frequency'];
 const SET_INFO = ['id', 'name', 'campaign_id', 'campaign_name', 'optimization_goal', 'learning_stage_info', 'effective_status', 'daily_budget', 'lifetime_budget'];
 const AD_INFO = ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'effective_status'];

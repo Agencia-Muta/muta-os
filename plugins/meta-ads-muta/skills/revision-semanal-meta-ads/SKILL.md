@@ -9,7 +9,7 @@ Método de Lisandro Ramos (Quiero Mis Redes), adaptado por Muta. El criterio est
 
 ## Cuándo se usa
 
-Para la revisión semanal de una cuenta de Meta Ads, de ventas o de clientes potenciales: qué anuncios apagar, renovar, sostener o escalar, con informe y texto para la bitácora.
+Para la revisión semanal de una cuenta de Meta Ads: qué anuncios apagar, renovar, sostener o escalar, con informe y texto para la bitácora. Ningún conjunto queda afuera: cada uno se mide con su propio resultado (la columna Resultados de Meta: compras, clientes potenciales, conversaciones, visitas al perfil) y se compara solo con los de su mismo tipo.
 
 No es para armar ni cambiar campañas: esta skill nunca modifica nada en la cuenta de Meta. Tampoco es para analizar Google Ads o TikTok.
 
@@ -18,10 +18,10 @@ No es para armar ni cambiar campañas: esta skill nunca modifica nada en la cuen
 | Insumo | Obligatorio | Si falta |
 |---|---|---|
 | Cliente y cuenta de Meta (ID numérico, sin `act_`) | sí | Pedirlo y frenar |
-| Modo: ventas (`ecommerce`) o clientes potenciales (`leads`) | sí | Preguntar: cambia la vara y las métricas |
-| Objetivo del cliente: CPA objetivo o ROAS de equilibrio | no | En ventas, usar el piso general de ROAS 3 y avisar en el informe que no es el del cliente. En clientes potenciales no hay piso: los conjuntos se tratan con cuidado (un cambio por vez) y no se propone escalar. No inventar uno |
+| Modo: ventas (`ecommerce`) o clientes potenciales (`leads`) | solo con Meta redes, o para cruzar GA4 | Con el conector oficial la skill separa los tipos de resultado sola. Con Meta redes, preguntar: cambia la vara y las métricas |
+| Objetivo del cliente: CPA objetivo o ROAS de equilibrio, por tipo de resultado (`tipos.<clave>`) | no | En ventas, usar el piso general de ROAS 3 y avisar en el informe que no es el del cliente. En clientes potenciales no hay piso: los conjuntos se tratan con cuidado (un cambio por vez) y no se propone escalar. No inventar uno |
 | Propiedad de GA4 | no | El cruce con GA4 se saltea y el resumen lo dice |
-| Evento clave de lead en GA4 | solo en `leads` con GA4 | Preguntarlo o saltear GA4 |
+| Evento clave de lead en GA4 y a qué tipo de resultado corresponde (`ga4_tipo`) | solo en `leads` con GA4 | Preguntarlo o saltear GA4 |
 | Carpeta de la corrida anterior del cliente | no | Sin ella no se pasa capilla a poda: se avisa |
 | Contexto de la semana (promos, stock, cambios) y fecha del último cambio de presupuesto por conjunto | no | Preguntar una vez; sin el dato, no se asume que pasaron 7 días |
 
@@ -52,15 +52,15 @@ Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) 
    node $S/convertir.js <carpeta>
    node $S/armar.js <carpeta>
    ```
-   `convertir.js` frena si falta una respuesta o una página. `armar.js` la primera vez propone si cada conjunto es **frío, tibio o caliente** (por su objetivo de optimización, su público y su nombre) y sale con **código 3**. Mostrarle la propuesta a la persona y confirmarla: la vara de cada anuncio depende de eso. Con `"conjuntos_confirmados": true` en `config.json`, volver a correr.
+   `convertir.js` frena si falta una respuesta o una página. Con el conector oficial separa los conjuntos por tipo de resultado (`tipos.json`) y arma una subcarpeta `tipos/<clave>/` por tipo; los pasos siguientes corren en cada una solos. `armar.js` la primera vez propone si cada conjunto es **frío, tibio o caliente** (por su objetivo de optimización, su público y su nombre) y sale con **código 3**. Mostrarle la propuesta a la persona y confirmarla: la vara de cada anuncio depende de eso. Con `"conjuntos_confirmados": true` en `config.json`, volver a correr.
 
 6. **Calcular.**
    ```bash
    node $S/calcular.js <carpeta>
    ```
-   Escribe `metricas.json` y `resumen.txt`. **Leer `resumen.txt` completo antes de escribir**: trae las ventanas, la vara de cada segmento, cada conjunto y anuncio con su `{id}`, el cruce con GA4, los avisos de datos, las alertas y las preguntas de control.
+   Escribe `metricas.json` y `resumen.txt` (con varios tipos, una sección por tipo, cada una con su vara). **Leer `resumen.txt` completo antes de escribir**: trae las ventanas, la vara de cada segmento, cada conjunto y anuncio con su `{id}`, el cruce con GA4, los avisos de datos, las alertas y las preguntas de control.
 
-7. **Escribir `narrativa.json`.** Formato, acciones con campos fijos y validaciones en `references/esquema-narrativa.md`. Los IDs de conjuntos y anuncios se copian de `resumen.txt` o `metricas.json`. Las banderas `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` y `decision_manual` se ponen solo si la persona lo confirmó en el chat de esta corrida, nunca de rutina; el informe marca cada acción que las lleva. En e-commerce con GA4, el campo `tienda` es la lectura del cruce con GA4 (brecha y su tendencia). Seguir la estructura ejecutiva del manual; cada acción con su porqué y su condición. El motor propone y quien escribe decide con el contexto: si algo del cliente contradice la regla, no se aplica y se explica. Los avisos de `resumen.txt` (piso general en lugar del objetivo del cliente, GA4 salteado, sin corrida anterior) van al informe. Sin emojis en el informe. Decir costo, presupuesto, precio: nunca "la plata".
+7. **Escribir `narrativa.json`.** Con varios tipos, una por tipo en `tipos/<clave>/narrativa.json` (la ruta está en el encabezado de cada sección del resumen), cada una con los IDs de su sección. Formato, acciones con campos fijos y validaciones en `references/esquema-narrativa.md`. Los IDs de conjuntos y anuncios se copian de `resumen.txt` o `metricas.json`. Las banderas `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` y `decision_manual` se ponen solo si la persona lo confirmó en el chat de esta corrida, nunca de rutina; el informe marca cada acción que las lleva. En e-commerce con GA4, el campo `tienda` es la lectura del cruce con GA4 (brecha y su tendencia). Seguir la estructura ejecutiva del manual; cada acción con su porqué y su condición. El motor propone y quien escribe decide con el contexto: si algo del cliente contradice la regla, no se aplica y se explica. Los avisos de `resumen.txt` (piso general en lugar del objetivo del cliente, GA4 salteado, sin corrida anterior) van al informe. Sin emojis en el informe. Decir costo, presupuesto, precio: nunca "la plata".
 
 8. **Miniaturas y servidor local.** Si hay imágenes que bajar:
    ```bash
@@ -73,7 +73,7 @@ Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) 
    ```bash
    node $S/render.js <carpeta>
    ```
-   Si la validación encuentra errores, no genera nada y los lista: corregir `narrativa.json` y repetir (`--borrador` lo genera igual con una franja roja, solo para mirar). Sale `analisis-<cliente>-<fecha>.html`, la versión `.publicar.html` y `bitacora.txt`. Revisarlo en `http://127.0.0.1:8768/pagina/<archivo>`. **Cortar el receptor recién al terminar de revisar el informe**, porque también sirve esa página (matar solo el proceso que se lanzó).
+   Si la validación encuentra errores, no genera nada y los lista: corregir `narrativa.json` y repetir (`--borrador` lo genera igual con una franja roja, solo para mirar). Sale `analisis-<cliente>-<fecha>.html`, la versión `.publicar.html` y `bitacora.txt`; con varios tipos, un solo informe con una pestaña por tipo y la bitácora con un bloque por tipo. Revisarlo en `http://127.0.0.1:8768/pagina/<archivo>`. **Cortar el receptor recién al terminar de revisar el informe**, porque también sirve esa página (matar solo el proceso que se lanzó).
 
 10. **Entregar.** Dar el informe y el texto de la bitácora. No escribir en la herramienta del equipo sin el OK de quien corre la skill. Los números del conector no van a un cliente sin cruzarlos antes contra el Administrador de anuncios. Nunca cambiar nada en la cuenta de Meta: las acciones son propuestas para que las ejecute una persona.
 
@@ -84,6 +84,7 @@ El conector oficial de Meta Ads no lee todas las cuentas. Si `ads_get_ad_entitie
 - `anuncios_cuentas` lista las cuentas que ve, con su ID y moneda.
 - `anuncios_consultar` recibe los mismos parámetros de cada consulta de `consultas.json` (`ad_account_id`, `level`, `fields`, `time_range`, `time_increment`, `breakdowns`) y devuelve la misma forma de respuesta. Se guarda tal cual en `conector/<archivo>`, igual que la del oficial, y pagina igual: con `pagination.next_cursor`, repetir con `cursor` y guardar `-p2.json`, `-p3.json`. Si responde que Meta frenó por límite de pedidos, esperar y repetir la misma consulta, sin saltearla.
 - `anuncios_miniaturas` reemplaza a `ads_get_creatives`: `creative_ids` de cada tanda, y se guarda como `conector/creativos-t1.json`.
+- Meta redes no trae la columna Resultados: la corrida es de un solo tipo, con `modo` y `resultado` de `config.json`, y los conjuntos que buscan otro resultado quedan afuera. Avisarlo en el informe.
 - En clientes potenciales, `config.resultado` es el tipo de acción de Meta (por ejemplo `lead` o `onsite_conversion.messaging_conversation_started_7d`).
 - Para todo el análisis se usa una sola fuente: no se mezclan respuestas de los dos conectores en la misma carpeta.
 

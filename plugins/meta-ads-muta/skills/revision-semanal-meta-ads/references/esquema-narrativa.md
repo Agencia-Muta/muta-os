@@ -1,6 +1,6 @@
 # narrativa.json: el texto del análisis
 
-Lo escribe Claude después de leer `resumen.txt`. **Cada número sale de `resumen.txt` o de `metricas.json`**, nunca de una cuenta a ojo. `render.js` valida el archivo y no genera el informe si encuentra errores.
+Lo escribe Claude después de leer `resumen.txt`. Si la carpeta tiene `tipos.json`, va una `narrativa.json` por tipo de resultado en `tipos/<clave>/`, escrita desde la sección de ese tipo, con sus propios IDs y números. **Cada número sale de `resumen.txt` o de `metricas.json`**, nunca de una cuenta a ojo. `render.js` valida el archivo y no genera el informe si encuentra errores.
 
 ## Acciones con campos fijos
 
