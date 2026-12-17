@@ -376,10 +376,6 @@ function conector() {
   ok(errGA.code !== 0 && /falta pedir la página siguiente/.test(errGA.out), 'ga4: un reporte con filas sin traer (row_count mayor) frena con un mensaje claro');
   fs.writeFileSync(path.join(dir, 'conector', 'ga4-diario-p2.json'), gaResp([0, 3], filasGA.slice(mitadGA)));
   fs.writeFileSync(path.join(dir, 'conector', 'creativos-t1.json'), JSON.stringify({ creatives: JSON.stringify(ADSD.slice(0, 3).map(a => ({ id: 'c' + a.id, thumbnail_url: 'https://ejemplo.invalid/' + a.id + '.jpg' }))) }));
-  // Segmentación (targeting como lo devuelve el conector): 101 se llama "Frio" pero apunta solo a públicos personalizados con
-  // Advantage+ apagado; 103 se llama "Visitantes" pero usa un similar con Advantage+ prendido y Meta reporta 60% público nuevo.
-  e('conjuntos-config.json', [{ id: '101', name: SETS[0].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: JSON.stringify({ custom_audiences: [{ id: 'a1', name: 'VisitaWeb_30' }, { id: 'a2', name: 'Carrito_30' }], targeting_automation: { advantage_audience: 0 } }) },
-    { id: '103', name: SETS[2].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: { custom_audiences: [{ id: 'a3', name: 'Público similar (AR, 1%) - Compradores' }], targeting_automation: { advantage_audience: 1 } } }]);
   const cv = correr('convertir.js', dir);
   ok(cv.code === 0, `conector: convertir.js pasa las respuestas (con dos páginas y con { value, unit } en importes) a crudo/ ${cv.code ? cv.out : ''}`);
   const info = JSON.parse(fs.readFileSync(path.join(dir, 'crudo', 'conjuntos-info.json'), 'utf8'));
@@ -390,11 +386,9 @@ function conector() {
   const a1 = correr('armar.js', dir);
   const cj = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).conjuntos;
   ok(a1.code === 3 && pn(cj, 'Frio Interaccion IG 365 | Ventas')?.funcion !== 'excluir' && pn(cj, 'Interaccion perfil IG')?.funcion === 'excluir' && /PROFILE_VISIT/.test(pn(cj, 'Interaccion perfil IG')._por_que), `conector: por optimization_goal el conjunto de ventas llamado "Interaccion" ENTRA (${pn(cj, 'Frio Interaccion IG 365 | Ventas')?.funcion}) y el de PROFILE_VISIT NO entra`);
-  ok(pn(cj, SETS[0].name)?.funcion === 'tibio' && pn(cj, SETS[0].name)?.publico === 'rmk_web' && /no coincide con el nombre/.test(pn(cj, SETS[0].name)._por_que) && pn(cj, 'DPA Visitantes')?.funcion === 'frio' && /lo que reporta Meta/.test(pn(cj, 'DPA Visitantes')?.nombre_no_coincide || ''), `SEG-1: la configuración manda sobre el nombre (solo públicos personalizados y Advantage+ apagado → tibio aunque se llame "Frio") y, sin configuración que lo defina, el reparto de Meta manda; las dos veces avisa que el nombre no coincide (${pn(cj, SETS[0].name)?.funcion}, ${pn(cj, 'DPA Visitantes')?.funcion})`);
   const cc = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); cc.conjuntos_confirmados = true; fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(cc));
   ok(correr('armar.js', dir).code === 0, 'conector: armar.js con las funciones confirmadas');
   const D = JSON.parse(fs.readFileSync(path.join(dir, 'datos.json'), 'utf8'));
-  ok(/se analiza como tibio/.test(D.conjuntos['Frio Interaccion IG 365 | Ventas']?.nombre_no_coincide || '') && D.conjuntos['DPA Visitantes']?.nombre_no_coincide, 'SEG-2: el aviso de nombre que no coincide viaja a datos.json en cada corrida, también con las funciones confirmadas');
   ok(!D.conjuntos['Interaccion perfil IG'] && D.conjuntos['Frio Interaccion IG 365 | Ventas'] && D.anuncios.every(a => a.conjunto !== 'Interaccion perfil IG'), 'conector: el conjunto de visitas al perfil queda fuera de datos.json, con sus anuncios');
   const mi = correr('miniaturas.js', dir, ['--ids']);
   ok(mi.code === 0 && /creativos-t1\.json/.test(mi.out) && /c1011/.test(mi.out) && /thumbnail_url/.test(mi.out), 'miniaturas: --ids lista los creative_id para pedir ads_get_creatives en tandas');
@@ -432,6 +426,19 @@ function conector() {
   const MSV = svOk ? leerM(dirSV) : null;
   ok(MSV && MSV.video_cuenta === null && MSV.anuncios.every(a => a.video === null && a.relevancia === null) && JSON.stringify(MSV.anuncios.map(a => [a.id, a.estado, a.motivo])) === JSON.stringify(M.anuncios.map(a => [a.id, a.estado, a.motivo])) && JSON.stringify(MSV.alertas) === JSON.stringify(M.alertas), 'video: sin los campos de video el circuito corre igual y los estados, motivos y alertas no cambian (es dato, no regla)');
   ok(k.code === 0 && M.conjuntos.find(c => c.id === '101').aprendizaje === 'limitado' && M.conjuntos.find(c => c.id === '103').aprendizaje === 'en_aprendizaje' && M.conjuntos.find(c => c.id === '103').no_tocar === true && M.notas_estructura.length === 1 && M.anuncios.find(a => a.id === '1011').rol === 'remarketing_en_conjunto_frio', 'conector: de punta a punta, aprendizaje limitado a notas, en aprendizaje no_tocar y rol por anuncio');
+  // Segmentación, en una copia para no cambiar los conjuntos del resto de la prueba.
+  const dirSG = path.join(BASE, 'conector-segmentacion'); fs.rmSync(dirSG, { recursive: true, force: true }); fs.cpSync(dir, dirSG, { recursive: true });
+  // Segmentación (targeting como lo devuelve el conector): 101 se llama "Frio" pero apunta solo a públicos personalizados con
+  // Advantage+ apagado; 103 se llama "Visitantes" pero usa un similar con Advantage+ prendido y Meta reporta 60% público nuevo.
+  fs.writeFileSync(path.join(dirSG, 'conector', 'conjuntos-config.json'), ENV([{ id: '101', name: SETS[0].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: JSON.stringify({ custom_audiences: [{ id: 'a1', name: 'VisitaWeb_30' }, { id: 'a2', name: 'Carrito_30' }], targeting_automation: { advantage_audience: 0 } }) },
+    { id: '103', name: SETS[2].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: { custom_audiences: [{ id: 'a3', name: 'Público similar (AR, 1%) - Compradores' }], targeting_automation: { advantage_audience: 1 } } }]));
+  { const c = JSON.parse(fs.readFileSync(path.join(dirSG, 'config.json'), 'utf8')); c.conjuntos = {}; c.conjuntos_confirmados = false; fs.writeFileSync(path.join(dirSG, 'config.json'), JSON.stringify(c)); }
+  correr('convertir.js', dirSG); correr('armar.js', dirSG);
+  { const cj = JSON.parse(fs.readFileSync(path.join(dirSG, 'config.json'), 'utf8')).conjuntos;
+    ok(pn(cj, SETS[0].name)?.funcion === 'tibio' && pn(cj, SETS[0].name)?.publico === 'rmk_web' && /no coincide con el nombre/.test(pn(cj, SETS[0].name)._por_que) && pn(cj, 'DPA Visitantes')?.funcion === 'frio' && /lo que reporta Meta/.test(pn(cj, 'DPA Visitantes')?.nombre_no_coincide || ''), `SEG-1: la configuración manda sobre el nombre (solo públicos personalizados y Advantage+ apagado → tibio aunque se llame "Frio") y, sin configuración que lo defina, el reparto de Meta manda; las dos veces avisa que el nombre no coincide (${pn(cj, SETS[0].name)?.funcion}, ${pn(cj, 'DPA Visitantes')?.funcion})`);
+    const c = JSON.parse(fs.readFileSync(path.join(dirSG, 'config.json'), 'utf8')); c.conjuntos_confirmados = true; fs.writeFileSync(path.join(dirSG, 'config.json'), JSON.stringify(c));
+    const aS = correr('armar.js', dirSG), DS = aS.code === 0 ? JSON.parse(fs.readFileSync(path.join(dirSG, 'datos.json'), 'utf8')) : null;
+    ok(DS && /se analiza como tibio/.test(DS.conjuntos['Frio Interaccion IG 365 | Ventas']?.nombre_no_coincide || '') && DS.conjuntos['DPA Visitantes']?.nombre_no_coincide && correr('calcular.js', dirSG).code === 0 && /NOMBRE NO COINCIDE/.test(fs.readFileSync(path.join(dirSG, 'resumen.txt'), 'utf8')), 'SEG-2: el aviso de nombre que no coincide viaja a datos.json y al resumen en cada corrida, también con las funciones confirmadas'); }
 
   // La brecha y su tendencia: Meta atribuye más que GA4 en los dos períodos (brecha pareja) y no es alerta; si la brecha crece, sí.
   const cruce = M?.cruce_ga4;
