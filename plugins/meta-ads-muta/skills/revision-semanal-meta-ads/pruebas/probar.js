@@ -431,7 +431,7 @@ function conector() {
   // Segmentación (targeting como lo devuelve el conector): 101 se llama "Frio" pero apunta solo a públicos personalizados con
   // Advantage+ apagado; 103 se llama "Visitantes" pero usa un similar con Advantage+ prendido y Meta reporta 60% público nuevo.
   fs.writeFileSync(path.join(dirSG, 'conector', 'conjuntos-config.json'), ENV([{ id: '101', name: SETS[0].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: JSON.stringify({ custom_audiences: [{ id: 'a1', name: 'VisitaWeb_30' }, { id: 'a2', name: 'Carrito_30' }], targeting_automation: { advantage_audience: 0 } }) },
-    { id: '103', name: SETS[2].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: { custom_audiences: [{ id: 'a3', name: 'Público similar (AR, 1%) - Compradores' }], targeting_automation: { advantage_audience: 1 } } }]));
+    { id: '103', name: SETS[2].name, campaign_id: '1', destination_type: 'WEBSITE', targeting: { custom_audiences: [{ id: 'a3', name: 'Público similar (AR, 1%) - Compradores' }, { id: 'a4', name: 'VisitaWeb_180' }], targeting_automation: { advantage_audience: 1 } } }]));
   { const c = JSON.parse(fs.readFileSync(path.join(dirSG, 'config.json'), 'utf8')); c.conjuntos = {}; c.conjuntos_confirmados = false; fs.writeFileSync(path.join(dirSG, 'config.json'), JSON.stringify(c)); }
   correr('convertir.js', dirSG); correr('armar.js', dirSG);
   { const cj = JSON.parse(fs.readFileSync(path.join(dirSG, 'config.json'), 'utf8')).conjuntos;
