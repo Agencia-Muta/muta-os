@@ -168,7 +168,16 @@ function proponer(n) {
   // Solo se avisa cuando uno dice frío y el otro remarketing (tibio contra caliente no cambia la vara de la misma forma).
   const choca = nombre && (nombre.funcion === 'frio') !== (funcion === 'frio');
   const nombre_no_coincide = choca ? `${nombre.por}, pero ${config ? 'su configuración' : 'lo que reporta Meta'} lo hace ${NFN[funcion]}: se analiza como ${NFN[funcion]}; revisar el nombre o la segmentación` : null;
-  return { corto: corto(nm), funcion, publico, _por_que: por + reparto + (nombre_no_coincide ? ` · no coincide con el nombre (${nombre.por})` : ''), nombre_no_coincide };
+  // Configuración y entrega real de Meta, cruzadas siempre que haya los dos datos.
+  const p = infoDe(n)?.publicos, pct = x => Math.round(x * 100);
+  const lista = p && p.incluye.slice(0, 3).join(', ') + (p.incluye.length > 3 ? ` y ${p.incluye.length - 3} más` : '');
+  let cruce_config_meta = null;
+  if (p && conocido) {
+    if (config && nuevo >= 0.6) cruce_config_meta = `su configuración es remarketing (${lista}) con Advantage+ apagado, pero Meta reporta ${pct(nuevo)}% del gasto en público nuevo: Meta no puede salir de esos públicos, así que la cuenta no los cuenta como público activo. Se analiza como ${NFN[funcion]}`;
+    else if (!config && p.incluye.length && funcion === 'frio') cruce_config_meta = `su configuración sugiere remarketing (${lista}), pero ${p.advantage === 1 ? 'con Advantage+ prendido' : 'mezclado con similares'} Meta lo mostró ${pct(nuevo)}% a público nuevo: tomó los públicos como sugerencia. Se analiza como frío`;
+    else if (!p.incluye.length && funcion !== 'frio') cruce_config_meta = `está configurado ${p.similares ? 'con similares' : 'amplio'}, pero Meta lo mostró ${pct(activo + act)}% a público activo o clientes. Se analiza como ${NFN[funcion]}`;
+  }
+  return { corto: corto(nm), funcion, publico, _por_que: por + reparto + (nombre_no_coincide ? ` · no coincide con el nombre (${nombre.por})` : '') + (cruce_config_meta ? ` · ${cruce_config_meta}` : ''), nombre_no_coincide, cruce_config_meta };
 }
 cfg.conjuntos ||= {};
 // config.conjuntos va por ID del conjunto. Una config vieja que va por nombre sigue valiendo si el nombre es único.
@@ -292,7 +301,7 @@ const datos = {
   // Fecha del último cambio de presupuesto por conjunto. En config puede ir por ID, nombre o nombre corto.
   ultimo_cambio_presupuesto: Object.fromEntries(Object.entries(cfg.ultimo_cambio_presupuesto || {}).map(([k0, v]) => { const kk = Object.keys(C).find(x => x === k0 || (cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0) && true); return [kk ? K(kk) : k0, v]; })),
   conjuntos: Object.fromEntries(Object.entries(C).map(([k, c]) => { const i = infoDe(k) || {}; const pc = i.presupuesto_conjunto_dia > 0 ? { presupuesto_en: 'conjunto', presupuesto_dia: i.presupuesto_conjunto_dia } : i.presupuesto_campana_dia > 0 ? { presupuesto_en: 'campaña', presupuesto_dia: i.presupuesto_campana_dia } : { presupuesto_en: null, presupuesto_dia: null };
-    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, funcion_sin_confirmar: sinConfirmar(k), optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, nombre_no_coincide: proponer(k).nombre_no_coincide || null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
+    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, funcion_sin_confirmar: sinConfirmar(k), optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, ...(({ nombre_no_coincide, cruce_config_meta }) => ({ nombre_no_coincide: nombre_no_coincide || null, cruce_config_meta: cruce_config_meta || null }))(proponer(k)), aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
   conjuntos_sin_confirmar: sinConf,
   bloques, anuncios, segmentos: { ult30: segs(segU30), S4: segs(crudo('segmentos-S4.json')) }, cuenta, tienda, ga4, aviso_ga4: avisoGA4
 };

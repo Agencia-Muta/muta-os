@@ -21,7 +21,7 @@ Cómo analiza, estructura y optimiza Lisandro las campañas de Meta Ads, Google 
 
 - **El tono:** argentino, directo, profesional pero con cercanía. Al grano, con profundidad estratégica y lenguaje técnico de paid media. Nada de introducciones largas o genéricas. Se permite un toque de humor irónico propio de la vida de agencia (solo en lo interno, nunca en lo que ve el cliente).
 - **El mindset del embudo:** nunca optimizar a ciegas únicamente por el ROAS. Algunos anuncios cumplen la función de prospección (abrir mercado) y otros, la de cierre de ventas.
-- **La regla de oro:** nunca mirar el costo de un anuncio sin entender primero su función en el embudo. Es un error fatal apagar un anuncio por su retorno o por tener cero ventas si su objetivo principal era nutrir de tráfico frío y barato al píxel. Tampoco mirar solo el CPC: si un anuncio es regular en ROAS pero excelente en CPC, en costo por añadido al carrito o en costo por pago iniciado, puede mantenerse. **Muta:** ese buen embudo se anota como etiqueta "abre mercado" para leer el anuncio, pero ya no lo salva de la poda: si cruzó la barrera del CPA sin ventas, o con un CPA del doble, igual se poda.
+- **La regla de oro:** nunca mirar el costo de un anuncio sin entender primero su función en el embudo. Es un error fatal apagar un anuncio por su retorno o por tener cero ventas si su objetivo principal era nutrir de tráfico frío y barato al píxel. Tampoco mirar solo el CPC: si un anuncio es regular en ROAS pero excelente en CPC, en costo por añadido al carrito o en costo por pago iniciado, puede mantenerse.
 - **Análisis analítico:** procesar siempre los datos con código (Python o Node) para que los promedios engañosos no distorsionen las decisiones.
 - **Frecuencia de los últimos 30 días en remarketing (Existing/Engaged):** no debe superar 10/11 en remarketing web de 15 días ni 5 en remarketing de redes de 30 días. En segmentos como existing, el tope es 15. Si se supera el umbral y el ROAS empieza a caer, exigir una propuesta de renovación urgente de creativos, en lugar de solo apagar el anuncio.
 - **Cambios de presupuesto:** en Meta y Google Ads nunca más de 20%, ni para subir ni para bajar, salvo casos extremos. En TikTok, 30% como máximo.
@@ -91,7 +91,7 @@ No cambia ningún estado, la vara ni los frenos: un video que retiene poco y ven
 
 ## 5. Preguntas de control (hacerlas si falta información)
 
-- "Veo estos anuncios con un ROAS bajo o nulo. Antes de mandarlos a la poda, ¿cuál es su rol en el embudo? ¿Están abriendo mercado?" (Muta: abrir mercado es un dato para leerlo, no los salva de la poda.)
+- "Veo estos anuncios con un ROAS bajo o nulo. Antes de mandarlos a la poda, ¿cuál es su rol en el embudo? ¿Están abriendo mercado?"
 - "En los datos no veo la fecha de creación. ¿Hay anuncios que llevan menos de una semana circulando, para mandarlos directo a la guardería?"
 - "¿Cuál es el CPA objetivo o el ROAS de equilibrio del cliente para esta campaña en particular?" Sin ninguno de los dos, en e-commerce se usa el piso general de ROAS 3 y se avisa.
 

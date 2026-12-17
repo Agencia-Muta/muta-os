@@ -274,6 +274,7 @@ function validarAcciones(N, M) {
       else if (ad && ad.estado !== 'decidir_a_mano') E(`"decision_manual" solo destraba la regla del ${Math.round(pesoAlto * 100)}% en anuncios en estado "Decidir a mano", y "${nomA(ad)}" está en "${ad.etiqueta || ad.estado}". Un ganador, un techo alto, uno en guardería o el único activo no se apaga con esto.`);
     }
     if (apagaAd && ad) {
+      if (ad.estado === 'embudo') E(`"${nomA(ad)}" está en Top funnel (${ad.motivo}): abre mercado en un conjunto frío y no va a poda. No se apaga.`);
       if (ad.estado === 'guarderia') E(`"${nomA(ad)}" está en guardería (${ad.motivo}): todavía no gastó lo suficiente para juzgarlo. No se apaga.`);
       if (ad.estado === 'capilla' && ad.capilla_tipo !== 'ganador_en_caida') E(`"${nomA(ad)}" está en capilla (${ad.motivo}): se resuelve la semana siguiente, pasa a poda o sale de capilla. No se apaga ni se reemplaza ahora.`);
       if (ad.capilla_tipo === 'ganador_en_caida') E(`"${nomA(ad)}" fue un ganador que cayó: no se apaga, se renueva. Usá tipo renovar_creativo.`);
