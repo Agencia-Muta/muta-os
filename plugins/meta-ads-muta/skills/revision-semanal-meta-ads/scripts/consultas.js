@@ -45,7 +45,9 @@ const C = [
   q('segmentos-ult30.json', 'adset', ['id', 'name', 'campaign_id', 'optimization_goal', ...M, 'reach', 'frequency'], W.ult30, { breakdowns: ['user_segment_key'] }),
   q('segmentos-S4.json', 'adset', ['id', 'name', 'campaign_id', 'optimization_goal', ...M, 'reach', 'frequency'], W.S4, { breakdowns: ['user_segment_key'] }),
   q('conjuntos-config.json', 'adset', ['id', 'name', 'campaign_id', 'destination_type', 'targeting'], [W.prev30[0], corte], { filtering: [{ field: 'adset.amount_spent', operator: 'GREATER_THAN', value: ['0'] }], opcional: true, nota: 'Destino y segmentación de cada conjunto con gasto: a quién apunta según su configuración y si el resultado pasa por la web. Opcional: Meta redes no trae estos campos, así que si la cuenta va por Meta redes esta consulta se saltea.' }),
-  q('anuncios-segmentos-ult30.json', 'ad', ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'amount_spent'], W.ult30, { breakdowns: ['user_segment_key'], nota: 'Para saber a qué público le gasta cada anuncio.' })
+  q('anuncios-segmentos-ult30.json', 'ad', ['id', 'name', 'adset_id', 'adset_name', 'campaign_id', 'objective', 'amount_spent'], W.ult30, { breakdowns: ['user_segment_key'], nota: 'Para saber a qué público le gasta cada anuncio.' }),
+  // Control del copiado: totales de 30 días por conjunto. convertir.js los compara con la suma de las filas diarias.
+  q('totales-conjuntos-ult30.json', 'adset', ['id', 'name', 'campaign_id', 'amount_spent', 'impressions', ...(modo === 'leads' ? [cfg.resultado] : ['omni_purchase', 'omni_purchase_values'])], W.ult30, { control: true, nota: 'Sin time_increment. Control del copiado: convertir.js compara la suma diaria de cada conjunto contra este total.' })
 ];
 // GA4 (herramienta run_report del conector de Google Analytics): ventas o resultado del sitio por fuente y medio, para cruzar con Meta.
 // Sin propiedad en config.cuentas.ga4 el cruce se saltea y el resumen lo dice. Solo lectura.

@@ -52,10 +52,20 @@ const LECTORES = {
   }
 };
 const leer = archivo => LECTORES.conector(archivo);
+// Reemplazo de un conjunto que no cerró contra los totales: conector/reemplazo-<consulta>-<ID del conjunto>.json trae sus filas
+// pedidas de nuevo (filtrando por su ID); las filas de ese conjunto en la respuesta original se descartan.
+const conReemplazo = archivo => {
+  const pre = 'reemplazo-' + archivo.replace(/\.json$/, '') + '-';
+  const extra = fs.readdirSync(carpetaFuente).filter(f => f.startsWith(pre) && /-\d+\.json$/.test(f));
+  if (!extra.length) return leer(archivo);
+  const ids = new Set(extra.map(f => f.slice(pre.length, -5)));
+  console.log(`Reemplazo en ${archivo}: filas de ${[...ids].join(', ')} tomadas de ${extra.join(', ')}.`);
+  return [...leer(archivo).filter(r => !ids.has(String(r.set_id))), ...extra.flatMap(f => leer(f))];
+};
 
 // ---------- escritores ----------
 const g = (archivo, x) => fs.writeFileSync(path.join(carpetaCrudo, archivo), JSON.stringify(x));
-const faltan = Q.consultas.filter(c => !c.opcional).map(c => c.archivo).filter(f => !fs.existsSync(path.join(carpetaFuente, f)));
+const faltan = Q.consultas.filter(c => !c.opcional && !c.control).map(c => c.archivo).filter(f => !fs.existsSync(path.join(carpetaFuente, f)));
 if (faltan.length) { console.error('Faltan respuestas del conector en conector/: ' + faltan.join(', ')); process.exit(1); }
 
 const campanas = leer('campanas.json');
@@ -65,8 +75,8 @@ const n = {};
 // La clave de un conjunto es su ID: cada fila lleva al final { s: id del conjunto }. Los crudos viejos no la traen.
 const conId = (r, fila) => [...fila, { s: r.set_id }];
 
-const diario = leer('conjuntos-diario.json');
-const adsD = leer('anuncios-diario.json');
+const diario = conReemplazo('conjuntos-diario.json');
+const adsD = conReemplazo('anuncios-diario.json');
 // El conector no devolvió nada, o devolvió todo en cero: puede ser una cuenta sin acceso. Se frena antes de armar un informe vacío.
 const gastoDe = rs => rs.reduce((t, r) => t + r.m[0], 0);
 const sinDatos = !diario.length || !(gastoDe(diario) > 0) || !adsD.length || !(gastoDe(adsD) > 0);
@@ -195,7 +205,12 @@ if (Q.ga4) {
   n.ga4 = diarioGA.length;
 }
 const sinSeg = leer('segmentos-ult30.json').every(r => !r.segmento);
+// Control del copiado contra los totales de 30 días por conjunto (verificar-totales.js). Si no cierra, no se sigue.
+const VT = require('./verificar-totales'), vt = VT.verificar(dir);
+if (vt.ok === null) g('cuenta-info.json', { cuenta: String(cfg.cuentas?.meta || '').replace(/^act_/, ''), moneda, avisos: [...avisosDatos, vt.aviso] });
 console.log(`OK crudo/ desde conector/ · ${n.conjuntos_dia} filas conjunto-día · ${n.anuncios_dia} filas anuncio-día · ${Object.keys(info).length} conjuntos`);
 console.log(`Miniaturas: ${n.con_miniatura}/${adsAlc.length} anuncios con imagen · ${n.con_video} con datos de video` + (n.con_miniatura ? '' : ' (sin conector/creativos-t*.json el informe sale sin imágenes)') + (Q.ga4 ? ` · GA4: ${n.ga4} filas diarias` : ' · sin GA4: el cruce se saltea'));
 if (n.sin_goal) console.log(`AVISO: ${n.sin_goal} conjunto(s) sin optimization_goal: la función se propone por el nombre, como antes.`);
 if (sinSeg) console.log('AVISO: el conector no devolvió user_segment_key: la función de los conjuntos y el rol de cada anuncio quedan sin el dato de público.');
+console.log(VT.mensaje(vt));
+if (vt.ok === false) process.exit(4);

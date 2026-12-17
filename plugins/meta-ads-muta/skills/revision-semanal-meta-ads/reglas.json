@@ -73,6 +73,17 @@
   "dias_entre_cambios_urgente": 5,
   "_porque_dias": "Manual §8: los cambios de presupuesto se hacen idealmente cada 7 días como mínimo (5 si es urgente)."
  },
+ "candidatos_escalar_sin_corte": {
+  "_porque": "Sin costo objetivo del cliente (llega_a_vara null) la skill no propone escalar. Esta lista no es una acción: marca los conjuntos que por números parecen para escalar, para chequearlos con el dato de corte antes de tocar el presupuesto. En e-commerce casi nunca aplica, porque hay piso general.",
+  "cpa14_max_vs_segmento": 0.8,
+  "_porque_cpa14": "El costo por resultado de 14 días tiene que quedar al menos 20% abajo del promedio de su segmento (30 días): una diferencia menor puede ser ruido.",
+  "cpa7_max_vs_segmento": 1,
+  "_porque_cpa7": "La última semana también abajo del promedio del segmento: que la ventaja siga, no que venga de una semana vieja.",
+  "min_resultados_14d": 5,
+  "_porque_min": "Con menos de 5 resultados en 14 días un costo bajo puede ser suerte.",
+  "_porque_frecuencia": "Frecuencia de 30 días debajo del tope de su función (frecuencia_30d): si ya está saturado, más presupuesto no rinde.",
+  "_porque_estado": "Solo conjuntos que entregaron la última semana y no están en aprendizaje: en aprendizaje no se toca."
+ },
  "segmentos": {
   "clientes_actuales_max_share_en_frio": 0.1,
   "remarketing_min_share": 0.1

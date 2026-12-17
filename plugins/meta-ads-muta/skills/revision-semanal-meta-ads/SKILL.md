@@ -31,13 +31,13 @@ Se piden juntos, en un solo turno de preguntas.
 
 Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) y corren con Node 18 o más. Cada número sale del código; el texto solo lo interpreta.
 
-1. **Carpeta de trabajo.** Usar la carpeta que defina quien corre la skill, con una subcarpeta por cliente y fecha de corrida (por ejemplo `<cliente>/<AAAA-MM-DD>/`), para que la próxima corrida encuentre `corrida_anterior`. Copiar `references/config-ejemplo.json` a `<carpeta>/config.json` y completarlo (la ayuda de cada campo está en `_ayuda`).
+1. **Carpeta de trabajo.** Usar la carpeta que defina quien corre la skill, con una subcarpeta por cliente y fecha de corrida (por ejemplo `<cliente>/<AAAA-MM-DD>/`), para que la próxima corrida encuentre `corrida_anterior`. La primera vez, copiar `references/config-ejemplo.json` a `<carpeta>/config.json` y completarlo (la ayuda de cada campo está en `_ayuda`). Desde la segunda, `node $S/nueva-corrida.js <carpeta-del-cliente>` arma la carpeta de hoy desde la última corrida, con los conjuntos ya confirmados y `corrida_anterior` cargada.
 
 2. **Llamadas a Meta.**
    ```bash
    node $S/consultas.js <carpeta>
    ```
-   Calcula las ventanas, escribe `consultas.json` e imprime las llamadas a `ads_get_ad_entities` del conector de Meta Ads. Hacerlas **de a una, esperando cada respuesta, nunca en paralelo** (el conector se pisa). Antes de pedir un campo que no se usó, validarlo con `ads_get_field_context`. Solo lectura. Guardar cada respuesta tal cual en `<carpeta>/conector/<archivo>`; con `next_cursor`, repetir con el cursor y guardar `<archivo>-p2.json`, `-p3.json`. Si la respuesta quedó en un archivo del sistema: `node $S/guardar.js "<ruta>" "<carpeta>/conector/<archivo>"`.
+   Calcula las ventanas, escribe `consultas.json` e imprime las llamadas a `ads_get_ad_entities` del conector de Meta Ads. Antes de la primera, mirar la cuenta en `ads_get_ad_accounts`: si `is_ads_mcp_enabled` o `is_queryable` vienen en false, no usar el conector oficial e ir directo al conector Meta redes (ver "Si el conector no lee la cuenta"); si tampoco la ve, frenar y pedir la exportación del Administrador de anuncios. Hacerlas **de a una, esperando cada respuesta, nunca en paralelo** (el conector se pisa). Antes de pedir un campo que no se usó, validarlo con `ads_get_field_context`. Solo lectura. Guardar cada respuesta tal cual en `<carpeta>/conector/<archivo>`; con `next_cursor`, repetir con el cursor y guardar `<archivo>-p2.json`, `-p3.json`. Seguir mientras haya `next_cursor`, aunque una página venga vacía: la siguiente puede traer filas. Si la respuesta quedó en un archivo del sistema: `node $S/guardar.js "<ruta>" "<carpeta>/conector/<archivo>"`.
 
 3. **Creativos (para las miniaturas).** Con `anuncios-alcance.json` ya guardado:
    ```bash
@@ -52,7 +52,9 @@ Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) 
    node $S/convertir.js <carpeta>
    node $S/armar.js <carpeta>
    ```
-   `convertir.js` frena si falta una respuesta o una página. Con el conector oficial separa los conjuntos por tipo de resultado (`tipos.json`) y arma una subcarpeta `tipos/<clave>/` por tipo; los pasos siguientes corren en cada una solos. `armar.js` la primera vez propone si cada conjunto es **frío, tibio o caliente** (por su objetivo de optimización, su público y su nombre) y sale con **código 3**. Mostrarle la propuesta a la persona y confirmarla: la vara de cada anuncio depende de eso. Con `"conjuntos_confirmados": true` en `config.json`, volver a correr.
+   `convertir.js` frena si falta una respuesta o una página. Al final compara la suma diaria de cada conjunto contra `totales-conjuntos-ult30.json` (la consulta de control) y escribe `verificacion-totales.json`. Si sale con **código 4**, el copiado no cierra: volver a pedir al conector solo las filas diarias del conjunto que nombra (la misma consulta, con `filtering` `id` `IN` [ID] en `conjuntos-diario` o `adset_id` `IN` [ID] en `anuncios-diario`; páginas siguientes como `-p2.json`), guardarlas como `conector/reemplazo-<consulta>-<ID>.json` (por ejemplo `reemplazo-conjuntos-diario-<ID>.json`; `anuncios_consultar` de Meta redes no filtra: repetir la consulta entera y guardar en el reemplazo solo las filas de ese conjunto) y volver a correr `convertir.js`. Si sigue sin cerrar, frenar y reportar el conjunto, el número esperado y el encontrado. Nunca seguir con datos que no cierran: `armar.js` tampoco arma. Sin el archivo de totales, avisa y sigue, y el resumen lo dice. Con el conector oficial separa los conjuntos por tipo de resultado (`tipos.json`) y arma una subcarpeta `tipos/<clave>/` por tipo; los pasos siguientes corren en cada una solos. `armar.js` la primera vez propone si cada conjunto es **frío, tibio o caliente** (por su objetivo de optimización, su público y su nombre) y sale con **código 3**. Mostrarle la propuesta a la persona y confirmarla: la vara de cada anuncio depende de eso. Con `"conjuntos_confirmados": true` en `config.json`, volver a correr.
+
+   **Modo automático** (`"modo_automatico": true` en `config.json`, para correr sin una persona al lado): `armar.js` no se frena; los conjuntos sin confirmar siguen con la función propuesta, quedan con `"confirmado": false` y el informe los muestra en un recuadro (los que quedaron afuera del análisis también). Una acción sobre uno de ellos no se bloquea, pero el informe la marca. No confirmar nada en nombre de la persona: se confirma uno con `"confirmado": true` o todos con `"conjuntos_confirmados": true`.
 
 6. **Calcular.**
    ```bash
@@ -60,7 +62,7 @@ Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) 
    ```
    Escribe `metricas.json` y `resumen.txt` (con varios tipos, una sección por tipo, cada una con su vara). **Leer `resumen.txt` completo antes de escribir**: trae las ventanas, la vara de cada segmento, cada conjunto y anuncio con su `{id}`, el cruce con GA4, los avisos de datos, las alertas y las preguntas de control.
 
-7. **Escribir `narrativa.json`.** Con varios tipos, una por tipo en `tipos/<clave>/narrativa.json` (la ruta está en el encabezado de cada sección del resumen), cada una con los IDs de su sección. Formato, acciones con campos fijos y validaciones en `references/esquema-narrativa.md`. Los IDs de conjuntos y anuncios se copian de `resumen.txt` o `metricas.json`. Las banderas `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` y `decision_manual` se ponen solo si la persona lo confirmó en el chat de esta corrida, nunca de rutina; el informe marca cada acción que las lleva. En e-commerce con GA4, el campo `tienda` es la lectura del cruce con GA4 (brecha y su tendencia). Seguir la estructura ejecutiva del manual; cada acción con su porqué y su condición. El motor propone y quien escribe decide con el contexto: si algo del cliente contradice la regla, no se aplica y se explica. Los avisos de `resumen.txt` (piso general en lugar del objetivo del cliente, GA4 salteado, sin corrida anterior) van al informe. Sin emojis en el informe. Decir costo, presupuesto, precio: nunca "la plata".
+7. **Escribir `narrativa.json`.** Con varios tipos, una por tipo en `tipos/<clave>/narrativa.json` (la ruta está en el encabezado de cada sección del resumen), cada una con los IDs de su sección. Formato, acciones con campos fijos y validaciones en `references/esquema-narrativa.md`. Los IDs de conjuntos y anuncios se copian de `resumen.txt` o `metricas.json`. Las banderas `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` y `decision_manual` se ponen solo si la persona lo confirmó en el chat de esta corrida, nunca de rutina; el informe marca cada acción que las lleva. En e-commerce con GA4, el campo `tienda` es la lectura del cruce con GA4 (brecha y su tendencia). Seguir la estructura ejecutiva del manual; cada acción con su porqué y su condición. El motor propone y quien escribe decide con el contexto: si algo del cliente contradice la regla, no se aplica y se explica. Los avisos de `resumen.txt` (piso general en lugar del objetivo del cliente, GA4 salteado, sin corrida anterior) van al informe. La línea `PARECE PARA ESCALAR` no es una acción: el informe la muestra sola como chequeo con el costo objetivo del cliente, y no se propone subir presupuesto en esos conjuntos. Sin emojis en el informe. Decir costo, presupuesto, precio: nunca "la plata".
 
 8. **Miniaturas y servidor local.** Si hay imágenes que bajar:
    ```bash
@@ -75,7 +77,7 @@ Los scripts están en `scripts/` de esta skill (`S=<ruta de la skill>/scripts`) 
    ```
    Si la validación encuentra errores, no genera nada y los lista: corregir `narrativa.json` y repetir (`--borrador` lo genera igual con una franja roja, solo para mirar). Sale `analisis-<cliente>-<fecha>.html`, la versión `.publicar.html` y `bitacora.txt`; con varios tipos, un solo informe con una pestaña por tipo y la bitácora con un bloque por tipo. Revisarlo en `http://127.0.0.1:8768/pagina/<archivo>`. **Cortar el receptor recién al terminar de revisar el informe**, porque también sirve esa página (matar solo el proceso que se lanzó).
 
-10. **Entregar.** Dar el informe y el texto de la bitácora. No escribir en la herramienta del equipo sin el OK de quien corre la skill. Los números del conector no van a un cliente sin cruzarlos antes contra el Administrador de anuncios. Nunca cambiar nada en la cuenta de Meta: las acciones son propuestas para que las ejecute una persona.
+10. **Entregar.** Dar el informe y el texto de la bitácora, que la persona pega en la tarea de Asana del cliente. No escribir en la herramienta del equipo sin el OK de quien corre la skill. Los números del conector no van a un cliente sin cruzarlos antes contra el Administrador de anuncios. Nunca cambiar nada en la cuenta de Meta: las acciones son propuestas para que las ejecute una persona.
 
 ## Si el conector no lee la cuenta
 
@@ -89,6 +91,17 @@ El conector oficial de Meta Ads no lee todas las cuentas. Si `ads_get_ad_entitie
 - Para todo el análisis se usa una sola fuente: no se mezclan respuestas de los dos conectores en la misma carpeta.
 
 Si ninguno de los dos lee la cuenta, la skill no inventa datos: le dice a la persona que hace falta la exportación del Administrador de anuncios y frena ahí.
+
+## Corrida programada (sin una persona al lado)
+
+Para una tarea programada que corre sola, por ejemplo los lunes a la mañana. Un cliente por corrida: los datos de Meta de una cuenta ya ocupan buena parte del contexto. Solo sirve en un cliente que ya tuvo una corrida a mano con los conjuntos confirmados.
+
+1. Preparar la carpeta: `node $S/nueva-corrida.js <carpeta-del-cliente> --automatico`. Toma la última corrida terminada, crea la de hoy con su `config.json`, `corrida_anterior` apuntando a esa y `"modo_automatico": true`, e imprime la ruta. Si sale con código 3, no hay corrida anterior confirmada: frenar.
+2. Seguir el Proceso desde el paso 2 sobre esa carpeta, sin preguntar nada. Lo que se pediría a la persona (contexto de la semana, fecha del último cambio de presupuesto) queda sin cargar y el informe lo avisa; no se asume.
+3. No confirmar conjuntos ni poner `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` ni `decision_manual`: en una corrida sin persona nunca corresponden.
+4. Miniaturas con `node $S/miniaturas.js <carpeta> --directo` (sin servidor local ni navegador). Informe con `node $S/render.js <carpeta>`; si la validación frena, corregir `narrativa.json` hasta que pase.
+5. Si algo frena (el conector no lee la cuenta, el control de totales no cierra después de volver a pedir el conjunto, falta una respuesta), escribir en `<carpeta>/NO-TERMINO.txt` en qué paso frenó y por qué, y terminar ahí. No se arma un informe con datos que no cierran.
+6. Al terminar, dejar en la carpeta el informe y `bitacora.txt`. No escribir en Asana, en Meta ni en ningún otro sistema: la persona que revisa el informe pega la bitácora en la tarea de Asana del cliente.
 
 ## Formato de salida
 
@@ -118,7 +131,7 @@ Entregables: `analisis-<cliente>-<fecha>.html` (informe con tarjetas por anuncio
 
 **Frenos del validador:** no apagar ni reemplazar un anuncio en guardería o capilla ni el único activo de un conjunto, no tocar lo pausado ni un conjunto en aprendizaje, no cambiar presupuesto más de 20% (30% en TikTok) ni antes de 7 días, no apagar sin reemplazo y un solo cambio por vez en conjuntos que llegan a la vara o sin dato (en CBO, vara, 7 días, aprendizaje y un cambio por vez se miran por campaña). Además: el `de` del presupuesto tiene que coincidir con el del conector (en CBO se cambia la campaña) o la persona lo confirma; no subir presupuesto en un conjunto que no llega a la vara; sin fecha del último cambio, la persona confirma los 7 días; `mover_presupuesto` calcula el % en origen y destino (nunca `pct`); `decision_manual` solo sobre anuncios en "decidir a mano"; `otra` no puede traer cambios ni montos; las recomendaciones de cambio van solo en acciones, no en el texto libre. Si el conector no devuelve datos o el campo de resultado de leads no existe, frena. Antes de apagar por CTR bajo, mirar la frecuencia y si el anuncio sigue vendiendo.
 
-**Códigos de salida:** `armar.js` 3 = falta confirmar las funciones de los conjuntos; `render.js` 2 = la narrativa no pasó la validación.
+**Códigos de salida:** `armar.js` 3 = falta confirmar las funciones de los conjuntos; `convertir.js`, `verificar-totales.js` y `armar.js` 4 = el copiado no cierra contra los totales del conector; `render.js` 2 = la narrativa no pasó la validación.
 
 **Pruebas.** Correrlas antes de tocar los scripts o `reglas.json`; tiene que decir "Todo OK" (incluye la prueba del validador):
 

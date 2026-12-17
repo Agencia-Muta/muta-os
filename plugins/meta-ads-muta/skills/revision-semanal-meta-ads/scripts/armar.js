@@ -10,6 +10,11 @@
  * quién le gasta (segmentos de Meta) y su nombre, y se frena (código 3) hasta que alguien la confirme
  * con "conjuntos_confirmados": true. Sin esa confirmación no hay análisis: la vara de cada anuncio
  * depende de la función de su conjunto.
+ *
+ * Modo automático ("modo_automatico": true en config.json, para una corrida sin una persona al lado): no se frena.
+ * Cada conjunto sin confirmar toma la función propuesta y queda marcado "confirmado": false; la marca llega al
+ * informe. Para confirmar uno: "confirmado": true en ese conjunto; para confirmar todos: "conjuntos_confirmados": true
+ * (la próxima corrida borra las marcas).
  */
 const fs = require('fs'), path = require('path');
 const { ventanas, CAMPOS, leerRespuesta, fechaMM, num, hoyAR, esPautaMeta, leerTipos, correrTipo } = require('./comun');
@@ -19,8 +24,14 @@ const cfg = JSON.parse(fs.readFileSync(cfgF, 'utf8'));
 // Carpeta del análisis con tipos de resultado (tipos.json): se arma cada tipo en tipos/<clave>/ con su config derivada de esta.
 // La función de cada conjunto se propone y se confirma acá, en config.json del cliente (por ID del conjunto), para todos los tipos juntos.
 const TIPOS = leerTipos(dir);
+// Modo automático: solo sobre un cliente que una persona ya confirmó al menos una vez. La primera corrida es con alguien al lado.
+if (cfg.modo_automatico === true && !cfg._tipo && !Object.keys(cfg.conjuntos || {}).length) {
+  console.error('Modo automático sin conjuntos confirmados: la primera corrida de un cliente se hace con una persona, que confirma la función de cada conjunto. Sacá "modo_automatico" o corré esta vez a mano.');
+  process.exit(3);
+}
 if (TIPOS) {
   let codigo = 0, propuestas = false;
+  const antes = Object.fromEntries(Object.entries(cfg.conjuntos || {}).map(([id, c]) => [id, c.funcion]));
   TIPOS.forEach(t => {
     const r = correrTipo(__filename, dir, t);
     const ct = JSON.parse(fs.readFileSync(path.join(r.dir, 'config.json'), 'utf8'));
@@ -29,6 +40,15 @@ if (TIPOS) {
     if (r.code === 3) codigo = codigo || 3; else if (r.code) codigo = r.code;
     console.log(`· ${t.nombre} [tipos/${t.clave}]:\n  ${r.out.trim().split('\n').join('\n  ')}`);
   });
+  // Modo automático: lo nuevo queda con la función propuesta y "confirmado": false, lo ya confirmado se marca así, y se sigue.
+  if (cfg.modo_automatico === true && propuestas && codigo !== 3) {
+    const nuevosIds = new Set(TIPOS.flatMap(t => t.conjuntos.map(String)).filter(id => cfg.conjuntos[id] && (antes[id] === undefined || antes[id] === 'excluir')));
+    Object.entries(cfg.conjuntos).forEach(([id, c]) => { if (nuevosIds.has(id)) c.confirmado = false; else if (cfg.conjuntos_confirmados === true && c.confirmado === undefined) c.confirmado = true; });
+    cfg.conjuntos_confirmados = false;
+    fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
+    console.log(`MODO AUTOMÁTICO: ${nuevosIds.size} conjunto(s) nuevos con la función propuesta, sin confirmar. Quedaron en config.json con "confirmado": false.`);
+    process.exit(codigo);
+  }
   if (propuestas || codigo === 3) {
     cfg.conjuntos_confirmados = false;
     fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
@@ -48,6 +68,8 @@ const crudo = f => { const p = path.join(dir, 'crudo', f); if (!fs.existsSync(p)
 const okObj = o => o == null || !OBJ || OBJ.includes(o);
 const R_ = require('../reglas.json');
 const NECESARIOS = ['conjuntos-diario.json', ...['ult30', 'prev30', 'S4', 'S3'].map(w => `alcance-${w}.json`), 'alcance-cuenta.json', 'anuncios-diario.json', 'anuncios-info.json', 'segmentos-ult30.json', 'segmentos-S4.json'];
+const VTf = path.join(dir, 'verificacion-totales.json');
+if (fs.existsSync(VTf) && JSON.parse(fs.readFileSync(VTf, 'utf8')).ok === false) { console.error('El copiado no cerró contra los totales del conector (verificacion-totales.json): volvé a pedir los conjuntos que marca y corré convertir.js hasta que cierre. No se arma el análisis con datos que no cierran.'); process.exit(4); }
 const falta = NECESARIOS.filter(f => !fs.existsSync(path.join(dir, 'crudo', f)));
 if (falta.length) { console.error('Faltan tablas en crudo/: ' + falta.join(', ') + (fs.existsSync(path.join(dir, 'conector')) ? '. Correr node convertir.js <carpeta> para armarlas desde conector/.' : '')); process.exit(1); }
 const r2 = x => Math.round(x * 100) / 100;
@@ -124,9 +146,17 @@ function proponer(n) {
 cfg.conjuntos ||= {};
 // config.conjuntos va por ID del conjunto. Una config vieja que va por nombre sigue valiendo si el nombre es único.
 const cfgDe = k => cfg.conjuntos[k] || ((POR_NOMBRE[nombreDe(k)] || []).length === 1 ? cfg.conjuntos[nombreDe(k)] : null);
+const AUTO = cfg.modo_automatico === true;
+let cfgCambio = false;
+// "conjuntos_confirmados": true al arrancar = una persona confirmó todo: se borran las marcas por conjunto.
+if (cfg.conjuntos_confirmados === true) Object.values(cfg.conjuntos).forEach(c => { if ('confirmado' in c) { delete c.confirmado; cfgCambio = true; } });
 const nuevos = nombresSet.filter(k => !cfgDe(k));
+// En modo automático, los que ya estaban confirmados quedan marcados así antes de bajar la confirmación general.
+if (AUTO && nuevos.length && cfg.conjuntos_confirmados === true) Object.values(cfg.conjuntos).forEach(c => c.confirmado = true);
 nuevos.forEach(k => cfg.conjuntos[k] = { ...proponer(k), nombre: nombreDe(k) });
-if (nuevos.length) cfg.conjuntos_confirmados = false;
+if (nuevos.length) { cfg.conjuntos_confirmados = false; cfgCambio = true; }
+const sinConfirmar = k => { const c = cfgDe(k); return c.confirmado === false || (c.confirmado !== true && cfg.conjuntos_confirmados !== true); };
+if (AUTO) nombresSet.filter(sinConfirmar).forEach(k => { if (cfgDe(k).confirmado !== false) { cfgDe(k).confirmado = false; cfgCambio = true; } });
 // Nombre para mostrar, único: si dos conjuntos comparten nombre corto se les agrega la campaña (y, si hiciera falta, el final de su ID).
 const cortoPlano = Object.fromEntries(nombresSet.map(k => [k, cfgDe(k).corto]));
 const etiqueta = {};
@@ -136,13 +166,18 @@ nombresSet.forEach(k => {
   if (rep1.length > 1) { e += ` · ${corto(REG[k].camp || '')}`; if (nombresSet.filter(o => cortoPlano[o] === cortoPlano[k] && corto(REG[o].camp || '') === corto(REG[k].camp || '')).length > 1) e += ` #${String(REG[k].id ?? k).slice(-4)}`; }
   etiqueta[k] = e;
 });
-if (!cfg.conjuntos_confirmados) {
+const pendientes = nombresSet.filter(sinConfirmar);
+if (!AUTO && pendientes.length) {
   fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
   console.error(`Propuse la función de ${nuevos.length} conjunto(s) en config.json:`);
   nombresSet.forEach(k => { const c = cfgDe(k), ap = infoDe(k)?.apunta; console.error(`  · ${etiqueta[k]} → ${c.funcion}${c.publico ? ' (' + c.publico + ')' : ''} · ${c._por_que || ''}${ap ? `\n      apunta a: ${ap}` : ''}`); });
   if (!TIPO) console.error('Revisalas (funcion: frio | tibio | caliente | excluir; publico: rmk_web | rmk_redes | existing), poné "conjuntos_confirmados": true y volvé a correr.');
   process.exit(3);
 }
+if (cfgCambio) fs.writeFileSync(cfgF, JSON.stringify(cfg, null, 1));
+// Modo automático: lo que no confirmó una persona sigue con la función propuesta y viaja marcado hasta el informe (los excluidos también).
+const sinConf = pendientes.map(k => { const c = cfgDe(k); return { n: etiqueta[k], id: REG[k].id || null, nombre: nombreDe(k), funcion: c.funcion, publico: c.publico || null, por_que: c._por_que || null }; });
+if (sinConf.length) { console.log(`MODO AUTOMÁTICO: ${sinConf.length} conjunto(s) con la función propuesta, sin confirmar:`); sinConf.forEach(c => console.log(`  · ${c.n} → ${c.funcion}${c.publico ? ' (' + c.publico + ')' : ''} · ${c.por_que || ''}`)); }
 const C = Object.fromEntries(nombresSet.map(k => [k, cfgDe(k)]).filter(([, c]) => TIPO || c.funcion !== 'excluir'));
 const K = k => C[k] ? etiqueta[k] : undefined;
 
@@ -222,7 +257,7 @@ const datos = {
   cliente: cfg.cliente, plataforma: cfg.plataforma || 'meta', modo, fecha_analisis: fecha, corte, ventanas: W,
   tipo: TIPO ? { clave: TIPO.clave, nombre: TIPO.nombre, indicador: TIPO.indicador } : null,
   generado: hoyAR(), cuentas: cfg.cuentas, objetivos: OBJ,
-  objetivos_negocio: { cpa_objetivo: cfg.cpa_objetivo || null, roas_piso: cfg.roas_piso ?? cfg.roas_equilibrio ?? null, ticket_promedio: cfg.ticket_promedio || null },
+  objetivos_negocio: { cpa_objetivo: cfg.cpa_objetivo || null, roas_piso: cfg.roas_piso ?? cfg.roas_equilibrio ?? null, ticket_promedio: cfg.ticket_promedio || null, origen: cfg.objetivos_origen || null },
   corrida_anterior: cfg.corrida_anterior ? path.resolve(dir, cfg.corrida_anterior) : null,
   contexto: cfg.contexto || [],
   cuenta_id: String(cfg.cuentas?.meta || '').replace(/^act_/, ''),
@@ -230,7 +265,8 @@ const datos = {
   // Fecha del último cambio de presupuesto por conjunto. En config puede ir por ID, nombre o nombre corto.
   ultimo_cambio_presupuesto: Object.fromEntries(Object.entries(cfg.ultimo_cambio_presupuesto || {}).map(([k0, v]) => { const kk = Object.keys(C).find(x => x === k0 || (cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0) && true); return [kk ? K(kk) : k0, v]; })),
   conjuntos: Object.fromEntries(Object.entries(C).map(([k, c]) => { const i = infoDe(k) || {}; const pc = i.presupuesto_conjunto_dia > 0 ? { presupuesto_en: 'conjunto', presupuesto_dia: i.presupuesto_conjunto_dia } : i.presupuesto_campana_dia > 0 ? { presupuesto_en: 'campaña', presupuesto_dia: i.presupuesto_campana_dia } : { presupuesto_en: null, presupuesto_dia: null };
-    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
+    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, funcion_sin_confirmar: sinConfirmar(k), optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
+  conjuntos_sin_confirmar: sinConf,
   bloques, anuncios, segmentos: { ult30: segs(segU30), S4: segs(crudo('segmentos-S4.json')) }, cuenta, tienda, ga4, aviso_ga4: avisoGA4
 };
 fs.writeFileSync(path.join(dir, 'datos.json'), JSON.stringify(datos, null, 1));

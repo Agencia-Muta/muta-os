@@ -327,7 +327,7 @@ function conector() {
   const W0 = { prev30: ventanas(FECHA).W.prev30, corte: ventanas(FECHA).corte };
   const por = a => Q.consultas.find(x => x.archivo === a);
   ok(c.code === 0 && /DE A UNA/.test(c.out) && /nunca en paralelo/.test(c.out) && /ads_get_field_context/.test(c.out), 'conector: consultas.js dice que las llamadas van de a una, nunca en paralelo, y que se validen los campos');
-  ok(Q.consultas.every(x => x.herramienta === 'ads_get_ad_entities' && x.ad_account_id === '999' && x.time_range.since && x.time_range.until) && Q.consultas.length === 13, `conector: ${Q.consultas.length} llamadas con herramienta, cuenta (sin "act_"), nivel y fechas`);
+  ok(Q.consultas.every(x => x.herramienta === 'ads_get_ad_entities' && x.ad_account_id === '999' && x.time_range.since && x.time_range.until) && Q.consultas.length === 14, `conector: ${Q.consultas.length} llamadas con herramienta, cuenta (sin "act_"), nivel y fechas`);
   ok(por('conjuntos-diario.json').time_increment === '1' && por('anuncios-diario.json').time_increment === '1' && por('conjuntos-diario.json').fields.includes('learning_stage_info') && por('conjuntos-diario.json').fields.includes('optimization_goal') && por('segmentos-ult30.json').breakdowns[0] === 'user_segment_key' && por('anuncios-segmentos-ult30.json').level === 'ad' && !por('alcance-ult30.json').time_increment, 'conector: pide learning_stage_info y optimization_goal por conjunto, user_segment_key por conjunto y por anuncio, y los datos por día con time_increment 1');
   ok(JSON.stringify(por('conjuntos-diario.json').time_range) === JSON.stringify({ since: W0.prev30[0], until: W0.corte }), 'conector: el rango diario va desde el inicio del período anterior hasta el corte (60 días)');
 
@@ -466,7 +466,7 @@ function tiposDeResultado() {
   ok(!fs.existsSync(path.join(ref, 'tipos.json')), 'tipos: sin "results" en la respuesta (Meta redes) sigue el análisis de un solo resultado');
   const d = nuevo('tipos'); grabar(d, 'config.json', cfg0);
   const c = correr('consultas.js', d), Q = leer(d, 'consultas.json');
-  ok(c.code === 0 && Q.consultas.length === 13 && ['conjuntos-diario.json', 'anuncios-diario.json', 'segmentos-ult30.json', 'segmentos-S4.json'].every(a => Q.consultas.find(x => x.archivo === a).fields.includes('results')), 'tipos: las consultas por día y por público piden "results"');
+  ok(c.code === 0 && Q.consultas.length === 14 && ['conjuntos-diario.json', 'anuncios-diario.json', 'segmentos-ult30.json', 'segmentos-S4.json'].every(a => Q.consultas.find(x => x.archivo === a).fields.includes('results')), 'tipos: las consultas por día y por público piden "results"');
   // "results" con la forma real del conector: 101 y 103 compran; 102 (visitas al perfil) trae su propio resultado; "Not available" vale 0.
   const IND = { 101: 'actions:offsite_conversion.fb_pixel_purchase', 103: 'actions:offsite_conversion.fb_pixel_purchase', 102: 'profile_visit_view' };
   fs.readdirSync(path.join(d, 'conector')).filter(x => /^(conjuntos-diario|segmentos|anuncios-diario)/.test(x)).forEach(a => {
@@ -504,6 +504,25 @@ function tiposDeResultado() {
   const cfg2 = leer(d, 'config.json'); cfg2.corrida_anterior = '.'; grabar(d, 'config.json', cfg2);
   correr('armar.js', d);
   ok(leer(path.join(d, 'tipos', 'visitas-perfil'), 'config.json').corrida_anterior === path.join(d, 'tipos', 'visitas-perfil', 'metricas.json'), 'tipos: la corrida anterior de cada tipo apunta a la carpeta de su tipo');
+  // Modo automático con tipos: un conjunto nuevo en un cliente ya confirmado queda con la función propuesta, sin confirmar, y se sigue.
+  const cfg3 = leer(d, 'config.json'); cfg3.corrida_anterior = null; cfg3.modo_automatico = true; cfg3.conjuntos_confirmados = true; delete cfg3.conjuntos['102']; grabar(d, 'config.json', cfg3);
+  const aT = correr('armar.js', d), cT = leer(d, 'config.json'), DVt = aT.code ? null : leer(path.join(d, 'tipos', 'visitas-perfil'), 'datos.json');
+  ok(aT.code === 0 && cT.conjuntos['102']?.confirmado === false && cT.conjuntos['101'].confirmado === true && cT.conjuntos['102'].tipo === 'visitas-perfil' && DVt && DVt.conjuntos_sin_confirmar.map(x => x.id).join() === '102', `AUTO-T1: con tipos, el modo automático deja el conjunto nuevo sin confirmar y sigue (${aT.code} ${aT.out.slice(-160).replace(/\n/g, ' ')})`);
+  const aT2 = correr('armar.js', d);
+  ok(aT2.code === 0 && leer(d, 'config.json').conjuntos['102'].confirmado === false, 'AUTO-T1: en la corrida siguiente sigue sin confirmar hasta que una persona lo confirme');
+  // Control de totales dentro de los tipos: cada tipo compara gasto e impresiones de sus conjuntos contra los totales de la cuenta.
+  const Qd = leer(d, 'consultas.json'), [w0, w1] = Qd.ventanas.ult30, TT = {};
+  fs.readdirSync(path.join(d, 'conector')).filter(x => /^conjuntos-diario(-p\d+)?\.json$/.test(x)).flatMap(x => JSON.parse(leer(path.join(d, 'conector'), x).ad_entities)).filter(r => r.date_start >= w0 && r.date_start <= w1).forEach(r => {
+    const t = TT[r.id] ||= { id: String(r.id), name: r.name, g: 0, i: 0 }; t.g += +r.amount_spent.value; t.i += +r.impressions; });
+  const conTot = aj => fs.writeFileSync(path.join(d, 'conector', 'totales-conjuntos-ult30.json'), JSON.stringify({ ad_entities: JSON.stringify(Object.values(TT).map(t => ({ id: t.id, name: t.name, amount_spent: { value: (t.g + (aj[t.id] || 0)).toFixed(2), unit: 'USD' }, impressions: String(t.i), omni_purchase: null, omni_purchase_values: null }))) }));
+  // En el demo, el anuncio del conjunto 102 gasta menos que su conjunto: se empareja (como en el control de totales de un solo resultado).
+  { const ra = path.join(d, 'conector', 'anuncios-diario.json'), o = JSON.parse(fs.readFileSync(ra, 'utf8')); fs.writeFileSync(ra, JSON.stringify({ ...o, ad_entities: JSON.stringify(JSON.parse(o.ad_entities).map(r => String(r.adset_id) === '102' ? { ...r, amount_spent: { value: '40.00', unit: 'USD', formatted: '$40.00' } } : r)) })); }
+  conTot({}); const vOk = correr('convertir.js', d);
+  const vC = leer(path.join(d, 'tipos', 'compras'), 'verificacion-totales.json'), vV = leer(path.join(d, 'tipos', 'visitas-perfil'), 'verificacion-totales.json');
+  ok(vOk.code === 0 && vC.ok === true && vV.ok === true && vC.conjuntos_revisados === 2 && vV.conjuntos_revisados === 1, `AUTO-T2: con tipos, cada tipo verifica sus conjuntos contra los totales (${vC.conjuntos_revisados}+${vV.conjuntos_revisados})`);
+  conTot({ 102: 25 }); const vMal = correr('convertir.js', d);
+  ok(vMal.code === 4 && /NO CIERRA/.test(vMal.out) && leer(path.join(d, 'tipos', 'visitas-perfil'), 'verificacion-totales.json').ok === false && leer(path.join(d, 'tipos', 'compras'), 'verificacion-totales.json').ok === true, 'AUTO-T2: si un conjunto no cierra, convertir.js sale con 4 y el tipo de ese conjunto lo marca');
+  fs.rmSync(path.join(d, 'conector', 'totales-conjuntos-ult30.json'));
 }
 
 // Controles de la ronda 1 del árbitro que necesitan el circuito del conector (convertir, armar, calcular).
@@ -588,12 +607,189 @@ function ronda1() {
   ok(aV.code !== 0 && /mismo nombre|ID/.test(aV.out), 'H3: en un crudo viejo sin ID con dos conjuntos del mismo nombre y campaña, frena con un mensaje claro ' + aV.out.slice(0, 120).replace(/\n/g, ' '));
 }
 
+
+// ============================================================================================
+// Modo automático y controles nuevos (prefijo AUTO-). Datos inventados, sobre la carpeta del conector de demo.
+// ============================================================================================
+const autoCopiar = (nombre, f) => { const d = path.join(BASE, nombre); fs.rmSync(d, { recursive: true, force: true }); fs.cpSync(path.join(BASE, 'conector'), d, { recursive: true }); if (f) f(d); return d; };
+const autoLeer = (d, a) => JSON.parse(fs.readFileSync(path.join(d, a), 'utf8'));
+const autoGrabar = (d, a, x) => fs.writeFileSync(path.join(d, a), typeof x === 'string' ? x : JSON.stringify(x, null, 1));
+const narMin = (M, extra = {}) => ({ titulo: 'Demo', estado_sugerido: 'Prueba', estado_motivo: 'Datos inventados.', resumen: ['Inversión.', 'Facturación.', 'Eficiencia.'], segmentos: 'Segmentos.', embudo: 'Embudo.', conjuntos: M.conjuntos.map(c => ({ n: c.n, lectura: 'Lectura.' })), anuncios: 'Anuncios.', tienda: M.tienda ? 'Tienda.' : undefined, alertas: ['Alerta.'], acciones: ['escalar', 'sostener', 'testear', 'corregir'].map(t => ({ tipo: 'mantener', categoria: t, conjunto_id: M.conjuntos[0].id || M.conjuntos[0].n, porque: 'Porque sí.', condicion: 'Si cambia, se revisa.' })), verificar: ['Verificar.'], ...extra });
+
+function autoA() {
+  const d = autoCopiar('auto-a', d => { const c = autoLeer(d, 'config.json'); Object.assign(c, { modo_automatico: true, conjuntos: {}, conjuntos_confirmados: false }); autoGrabar(d, 'config.json', c); });
+  correr('convertir.js', d);
+  // Sin conjuntos en config.json (cliente nuevo), el modo automático frena: la primera corrida es con una persona.
+  const a0 = correr('armar.js', d);
+  ok(a0.code === 3 && /primera corrida/.test(a0.out) && !Object.keys(autoLeer(d, 'config.json').conjuntos).length, 'AUTO-A0: en un cliente sin conjuntos confirmados, el modo automático frena y pide la primera corrida a mano');
+  // La persona corrió una vez a mano (quedan las propuestas sin confirmar) y después se programa en automático.
+  { const c0 = autoLeer(d, 'config.json'); c0.modo_automatico = false; autoGrabar(d, 'config.json', c0); correr('armar.js', d); const c1 = autoLeer(d, 'config.json'); c1.modo_automatico = true; autoGrabar(d, 'config.json', c1); }
+  const a = correr('armar.js', d), c = autoLeer(d, 'config.json'), D = a.code === 0 ? autoLeer(d, 'datos.json') : null;
+  ok(a.code === 0 && Object.values(c.conjuntos).every(x => x.confirmado === false) && /MODO AUTOMÁTICO/.test(a.out), `AUTO-A1: en modo automático armar.js no se frena (código ${a.code}) y deja cada conjunto propuesto con "confirmado": false`);
+  ok(D && D.conjuntos_sin_confirmar.length === 3 && D.conjuntos_sin_confirmar.some(x => x.funcion === 'excluir' && /PROFILE_VISIT/.test(x.por_que)) && Object.values(D.conjuntos).every(x => x.funcion_sin_confirmar === true), 'AUTO-A2: datos.json lleva la marca por conjunto y la lista de sin confirmar, con los excluidos y su motivo');
+  const k = correr('calcular.js', d), M = k.code === 0 ? leerM(d) : null, res = M ? fs.readFileSync(path.join(d, 'resumen.txt'), 'utf8') : '';
+  ok(M && M.conjuntos_sin_confirmar.length === 3 && M.conjuntos.every(x => x.funcion_sin_confirmar) && /FUNCIÓN SIN CONFIRMAR/.test(res) && /SIN CONFIRMAR\]/.test(res), 'AUTO-A3: la marca llega a metricas.json y a resumen.txt');
+  if (M) {
+    const cj = M.conjuntos.find(x => !x.no_tocar && x.entrega_ultima_semana);
+    autoGrabar(d, 'narrativa.json', narMin(M, { acciones: [...narMin(M).acciones, { tipo: 'sumar_anuncio', conjunto_id: cj.id, porque: 'Sumar variedad.', condicion: 'Se mira en 7 días.' }] }));
+    autoGrabar(d, 'miniaturas.json', '{}');
+    const r = correr('render.js', d), html = r.code === 0 ? fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => /^analisis-.*\d\.html$/.test(f))), 'utf8') : '';
+    const VA = require(path.join(S, 'validar-acciones')).validarAcciones(autoLeer(d, 'narrativa.json'), M);
+    ok(r.code === 0 && !VA.errores.length && VA.avisos.some(x => /Acción 5 \(sumar_anuncio\).*sin confirmar/.test(x)) && VA.acciones[4].sin_confirmar.length === 1 && /Conjuntos con función propuesta, sin confirmar/.test(html) && /Función del conjunto sin confirmar/.test(html) && /Fuera del análisis/.test(html), `AUTO-A4: una acción sobre un conjunto sin confirmar no frena, el validador avisa y el informe la marca con el recuadro (${r.code})`);
+  }
+  // Una persona confirma todo, después aparece un conjunto nuevo: solo el nuevo queda sin confirmar, en esta corrida y en la siguiente.
+  const c2 = autoLeer(d, 'config.json'); c2.conjuntos_confirmados = true; autoGrabar(d, 'config.json', c2);
+  const a2 = correr('armar.js', d), c3 = autoLeer(d, 'config.json');
+  ok(a2.code === 0 && Object.values(c3.conjuntos).every(x => !('confirmado' in x)) && autoLeer(d, 'datos.json').conjuntos_sin_confirmar.length === 0, 'AUTO-A5: con "conjuntos_confirmados": true se borran las marcas y no queda nada sin confirmar');
+  delete c3.conjuntos['101']; autoGrabar(d, 'config.json', c3);
+  correr('armar.js', d); const a4 = correr('armar.js', d), c4 = autoLeer(d, 'config.json'), D4 = autoLeer(d, 'datos.json');
+  ok(a4.code === 0 && c4.conjuntos['101'].confirmado === false && c4.conjuntos['103'].confirmado === true && D4.conjuntos_sin_confirmar.map(x => x.id).join() === '101', `AUTO-A6: un conjunto nuevo en modo automático queda sin confirmar y los ya confirmados no cambian, también en la corrida siguiente (${D4.conjuntos_sin_confirmar.map(x => x.id)})`);
+  const c5 = autoLeer(d, 'config.json'); c5.modo_automatico = false; autoGrabar(d, 'config.json', c5);
+  const a5 = correr('armar.js', d);
+  ok(a5.code === 3, 'AUTO-A7: sin modo automático, un conjunto marcado sin confirmar vuelve a frenar con código 3');
+}
+
+// Control de totales (B): datos inventados sobre la copia del conector de demo.
+function autoB() {
+  const env = arr => JSON.stringify({ ad_entities: JSON.stringify(arr) });
+  const filasDe = (d, base) => fs.readdirSync(path.join(d, 'conector')).filter(f => f === base + '.json' || new RegExp('^' + base + '-p\\d+\\.json$').test(f)).flatMap(f => JSON.parse(autoLeer(path.join(d, 'conector'), f).ad_entities));
+  const auto = d => { const c = autoLeer(d, 'config.json'); Object.assign(c, { modo_automatico: true }); autoGrabar(d, 'config.json', c); };
+  // Totales armados desde las filas diarias del conector (lo que devolvería la consulta sin time_increment).
+  const totales = d => {
+    const Q = autoLeer(d, 'consultas.json'), [a, b] = Q.ventanas.ult30, T = {};
+    filasDe(d, 'conjuntos-diario').filter(r => r.date_start >= a && r.date_start <= b).forEach(r => {
+      const t = T[r.id] ||= { id: r.id, name: r.name, g: 0, i: 0, p: 0, v: 0, conCompra: false };
+      t.g += +r.amount_spent.value; t.i += +r.impressions; if (r.omni_purchase != null) { t.conCompra = true; t.p += +r.omni_purchase; t.v += +r.omni_purchase_values.value; }
+    });
+    autoGrabar(path.join(d, 'conector'), 'totales-conjuntos-ult30.json', env(Object.values(T).map(t => ({ id: t.id, name: t.name, amount_spent: { value: t.g.toFixed(2), unit: 'USD', formatted: '$' + t.g.toFixed(2) }, impressions: String(t.i), omni_purchase: t.conCompra ? String(t.p) : null, omni_purchase_values: t.conCompra ? { value: t.v.toFixed(2), unit: 'USD' } : null }))));
+  };
+  // En el demo, el anuncio del conjunto 102 gasta menos que su conjunto: se empareja para que los anuncios sumen lo mismo.
+  const parejo = d => { const rs = JSON.parse(autoLeer(path.join(d, 'conector'), 'anuncios-diario.json').ad_entities); rs.filter(r => r.adset_id === '102').forEach(r => r.amount_spent = { value: '40.00', unit: 'USD', formatted: '$40.00' }); autoGrabar(path.join(d, 'conector'), 'anuncios-diario.json', env(rs)); };
+
+  const Q = autoLeer(path.join(BASE, 'conector'), 'consultas.json'), tq = Q.consultas.find(x => x.archivo === 'totales-conjuntos-ult30.json');
+  const dl = path.join(BASE, 'auto-b-leads'); fs.rmSync(dl, { recursive: true, force: true }); fs.mkdirSync(dl, { recursive: true });
+  autoGrabar(dl, 'config.json', { cliente: 'Demo', modo: 'leads', resultado: 'lead', cuentas: { meta: '999' }, fecha_analisis: FECHA }); correr('consultas.js', dl);
+  const tl = autoLeer(dl, 'consultas.json').consultas.find(x => x.archivo === 'totales-conjuntos-ult30.json');
+  ok(tq && tq.control === true && tq.level === 'adset' && !tq.time_increment && JSON.stringify(tq.time_range) === JSON.stringify(rangoW(Q.ventanas.ult30)) && ['amount_spent', 'impressions', 'omni_purchase', 'omni_purchase_values'].every(f => tq.fields.includes(f)) && tl && tl.fields.includes('lead') && !tl.fields.includes('omni_purchase'), 'AUTO-B1: consultas.js suma la consulta de totales por conjunto de 30 días, sin desglose por día, con compras en e-commerce y el resultado configurado en leads');
+
+  const d0 = autoCopiar('auto-b-sin', auto); const c0 = correr('convertir.js', d0);
+  correr('armar.js', d0); const k0 = correr('calcular.js', d0), res0 = k0.code === 0 ? fs.readFileSync(path.join(d0, 'resumen.txt'), 'utf8') : '';
+  ok(c0.code === 0 && autoLeer(d0, 'verificacion-totales.json').ok === null && /no se verificó el copiado contra totales/.test(res0), 'AUTO-B2: sin el archivo de totales convertir.js avisa, no frena, y el aviso llega a resumen.txt');
+
+  const d1 = autoCopiar('auto-b-ok', d => { auto(d); parejo(d); totales(d); }); const c1 = correr('convertir.js', d1), v1 = autoLeer(d1, 'verificacion-totales.json');
+  ok(c1.code === 0 && v1.ok === true && v1.conjuntos_revisados === 3 && /OK copiado verificado/.test(c1.out), `AUTO-B3: con los totales correctos el control cierra (${c1.code}, ${v1.conjuntos_revisados} conjuntos)`);
+
+  // Error de copiado en crudo: el control nombra el conjunto, la tabla, lo esperado y lo encontrado.
+  const crudoF = path.join(d1, 'crudo', 'conjuntos-diario.json'), cr = JSON.parse(fs.readFileSync(crudoF, 'utf8')), [a30] = autoLeer(d1, 'consultas.json').ventanas.ult30;
+  const fila = cr.find(r => r[r.length - 1].s === '103' && r[0] >= a30); fila[4] = +fila[4] + 7; fs.writeFileSync(crudoF, JSON.stringify(cr));
+  const v2 = correr('verificar-totales.js', d1), j2 = autoLeer(d1, 'verificacion-totales.json');
+  ok(v2.code === 4 && j2.ok === false && j2.diferencias.length === 1 && j2.diferencias[0].id === '103' && j2.diferencias[0].tabla === 'conjuntos-diario' && j2.diferencias[0].campo === 'gasto' && /DPA Visitantes" \{id 103\}.*Volvé a pedir/.test(v2.out), `AUTO-B4: un número cambiado en crudo sale con código 4 y nombra el conjunto (${JSON.stringify(j2.diferencias)})`);
+
+  // Error de copiado en una página del conector: convertir.js frena con 4 y armar.js no arma.
+  const d3 = autoCopiar('auto-b-pagina', d => { auto(d); parejo(d); totales(d); const f = path.join(d, 'conector', 'conjuntos-diario-p2.json'), rs = JSON.parse(JSON.parse(fs.readFileSync(f, 'utf8')).ad_entities); const r = rs.find(x => x.id === '101' && x.omni_purchase && x.date_start >= a30); r.omni_purchase = String(+r.omni_purchase + 1); fs.writeFileSync(f, env(rs)); });
+  const c3 = correr('convertir.js', d3), a3 = correr('armar.js', d3), j3 = autoLeer(d3, 'verificacion-totales.json');
+  ok(c3.code === 4 && a3.code === 4 && j3.diferencias.some(x => x.id === '101' && x.campo === 'compras' && x.encontrado === x.esperado + 1), `AUTO-B5: una compra de más en una página del conector frena convertir.js y armar.js con código 4 (${c3.code}, ${a3.code})`);
+
+  // Arreglo: las filas del conjunto pedidas de nuevo van en conector/reemplazo-conjuntos-diario-<ID>.json.
+  autoGrabar(path.join(d3, 'conector'), 'reemplazo-conjuntos-diario-101.json', env(filasDe(path.join(BASE, 'auto-b-ok'), 'conjuntos-diario').filter(r => r.id === '101')));
+  const c4 = correr('convertir.js', d3);
+  ok(c4.code === 0 && autoLeer(d3, 'verificacion-totales.json').ok === true && /Reemplazo en conjuntos-diario\.json/.test(c4.out), `AUTO-B6: con el reemplazo del conjunto el control vuelve a cerrar (${c4.code})`);
+}
+const rangoW = ([since, until]) => ({ since, until });
+
+// Candidatos a escalar sin dato de corte (C): leads sin costo objetivo, dos conjuntos fríos, uno barato y uno caro.
+function autoC() {
+  const base = (negocio = {}, f = {}) => {
+    const dd = armarDatos({ modo: 'leads', negocio, cambios: { 'Frío Barato': '2026-12-01', 'Frío Caro': '2026-12-01' }, conjuntos: [
+      { n: 'Frío Barato', id: 'cb', funcion: 'frio', apr: f.apr || null, ads: fillers('b', 4, [50, 20, 0]) },
+      { n: 'Frío Caro', id: 'cc', funcion: 'frio', ads: fillers('c', 4, [150, 20, 0]) }] });
+    ['ult30', 'S4', 'S3'].forEach(w => Object.values(dd.bloques[w].filas).forEach(x => x.freq = 2));
+    if (f.freq) dd.bloques.ult30.filas['Frío Barato'].freq = f.freq;
+    return dd;
+  };
+  const R0 = calc('auto-c', base());
+  const c0 = R0.M?.candidatos_escalar_sin_corte || [];
+  ok(c0.length === 1 && c0[0].id === 'cb' && cerca(c0[0].vs_vara, 0.5, 0.01) && c0[0].resultados14 === 40 && R0.M.escalar.length === 0, `AUTO-C1: sin costo objetivo, el conjunto con costo 14 d a 50% del promedio del segmento sale como candidato y no como escalar (${JSON.stringify(c0.map(c => c.id))})`);
+  ok(/PARECE PARA ESCALAR \(falta el dato de corte del cliente\): Frío Barato \{id cb\}/.test(R0.resumen || '') && /No es acción/.test(R0.resumen || ''), 'AUTO-C2: resumen.txt trae la línea PARECE PARA ESCALAR con el conjunto y sus métricas');
+  if (R0.M) {
+    const VA = require(path.join(S, 'validar-acciones')).validarAcciones({ acciones: [{ tipo: 'cambiar_presupuesto', categoria: 'escalar', conjunto_id: 'cb', de: 10, a: 12, porque: 'Rinde.', condicion: 'Se mira en 7 días.', sin_cambios_en_7_dias_confirmado: true }] }, R0.M);
+    ok(VA.errores.some(x => /no tiene dato para saber si llega a la vara/.test(x)), 'AUTO-C3: el validador sigue frenando subir el presupuesto de un candidato sin vara');
+    autoGrabar(R0.dir, 'narrativa.json', narMin(R0.M)); autoGrabar(R0.dir, 'miniaturas.json', '{}');
+    const r = correr('render.js', R0.dir), html = r.code === 0 ? fs.readFileSync(path.join(R0.dir, fs.readdirSync(R0.dir).find(f => /^analisis-.*\d\.html$/.test(f))), 'utf8') : '';
+    ok(/Parece para escalar, pero falta el costo objetivo del cliente: chequear con el dato de corte antes de tocar el presupuesto\./.test(html) && /Frío Barato<\/b>: costo por resultado de 14 días/.test(html), `AUTO-C4: el informe muestra el recuadro con el texto base y las métricas del candidato (${r.code})`);
+  }
+  const R1 = calc('auto-c-frec', base({}, { freq: 5 })), R2 = calc('auto-c-aprend', base({}, { apr: 'LEARNING' }));
+  ok(R1.M && R1.M.candidatos_escalar_sin_corte.length === 0 && R2.M && R2.M.candidatos_escalar_sin_corte.length === 0, 'AUTO-C5: con frecuencia arriba del tope o en aprendizaje no sale como candidato');
+  const R3 = calc('auto-c-objetivo', base({ cpa_objetivo: 4 }));
+  ok(R3.M && R3.M.candidatos_escalar_sin_corte.length === 0 && R3.M.escalar.some(e => e.n === 'Frío Barato'), 'AUTO-C6: con costo objetivo cargado no hay candidatos: el conjunto que llega pasa por la regla de escalar de siempre');
+}
+
+// Objetivos desde la planilla (D): objetivos.js sobre una config inventada.
+function autoD() {
+  const d = path.join(BASE, 'auto-d'); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true });
+  autoGrabar(d, 'config.json', { cliente: 'Demo', modo: 'ecommerce', cuentas: { meta: 'act_000' }, planilla_objetivos: 'demo', cpa_objetivo: { frio: 10, tibio: null }, roas_piso: null, ticket_promedio: null });
+  const fila = x => ({ cuenta_meta: '000', cliente: 'Demo', modo: 'ecommerce', cpa_objetivo: '', roas_piso: '', ticket: '', actualizado: '', nota: '', ...x });
+  autoGrabar(d, 'objetivos.json', [fila({ cuenta_meta: '111', roas_piso: '9' }), fila({ roas_piso: '3,5', ticket: '45.000', actualizado: '05/01/2027', nota: 'Margen nuevo' })]);
+  const o1 = correr('objetivos.js', d), c1 = autoLeer(d, 'config.json');
+  ok(o1.code === 0 && c1.roas_piso === 3.5 && c1.ticket_promedio === 45000 && c1.cpa_objetivo.frio === 10 && c1.objetivos_origen.fuente === 'planilla' && c1.objetivos_origen.actualizado === '2027-01-05' && c1.objetivos_origen.campos.join() === 'roas_piso,ticket_promedio', `AUTO-D1: la fila de la cuenta gana donde tiene valor ("3,5" y "45.000" leídos a la argentina) y la celda vacía deja lo de config.json (${o1.out.trim()})`);
+  autoGrabar(d, 'objetivos.json', [['cuenta_meta', 'cliente', 'modo', 'cpa_objetivo', 'roas_piso', 'ticket', 'actualizado', 'nota'], ['000', 'Demo', 'ecommerce', '12', '', '', '2027-01-08', '']]);
+  const o2 = correr('objetivos.js', d), c2 = autoLeer(d, 'config.json');
+  ok(o2.code === 0 && c2.cpa_objetivo === 12 && c2.roas_piso === null && c2.ticket_promedio === null && c2.objetivos_origen.config_previo.cpa_objetivo.frio === 10, 'AUTO-D2: con la planilla como filas y encabezados también lee; si una celda se vacía vuelve el valor que tenía config.json antes de la planilla');
+  autoGrabar(d, 'objetivos.json', [fila({ modo: 'leads', cpa_objetivo: '5' })]);
+  const o3 = correr('objetivos.js', d);
+  autoGrabar(d, 'objetivos.json', [fila({ cuenta_meta: '111', cpa_objetivo: '5' })]);
+  const o4 = correr('objetivos.js', d), c4 = autoLeer(d, 'config.json');
+  ok(o3.code === 1 && /modo "leads"/.test(o3.out) && o4.code === 0 && /no está en la planilla/.test(o4.out) && c4.objetivos_origen.fuente === 'config' && c4.cpa_objetivo.frio === 10, 'AUTO-D3: si el modo de la planilla no coincide frena; si la cuenta no está, avisa y usa config.json');
+  // De punta a punta: el origen llega a resumen.txt y al informe.
+  const origen = { fuente: 'planilla', planilla: 'demo', actualizado: '2027-01-05', campos: ['cpa_objetivo'], nota: null };
+  const R = calc('auto-d-informe', armarDatos({ modo: 'leads', negocio: { cpa_objetivo: 6, origen }, conjuntos: [{ n: 'Frío Leads', funcion: 'frio', ads: fillers('l', 4, [100, 20, 0]) }] }));
+  let html = '';
+  if (R.M) { autoGrabar(R.dir, 'narrativa.json', narMin(R.M)); autoGrabar(R.dir, 'miniaturas.json', '{}'); const r = correr('render.js', R.dir); if (r.code === 0) html = fs.readFileSync(path.join(R.dir, fs.readdirSync(R.dir).find(f => /^analisis-.*\d\.html$/.test(f))), 'utf8'); }
+  ok(/OBJETIVOS DEL CLIENTE: de la planilla, actualizado 05\/01/.test(R.resumen || '') && /objetivo de la planilla, actualizado 05\/01/.test(html), 'AUTO-D4: resumen.txt y el informe dicen que el objetivo sale de la planilla y de qué fecha es');
+}
+
+// Arreglos (E): guardar.js acepta ads_get_creatives y avisa la página vacía con cursor; una página vacía en medio de la serie no corta.
+function autoE() {
+  const d = path.join(BASE, 'auto-e'); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(path.join(d, 'conector'), { recursive: true });
+  autoGrabar(d, 'resp-creativos.txt', { ad_creatives: [{ id: 'c1', thumbnail_url: 'https://x/1.jpg' }] });
+  const g1 = correr('guardar.js', path.join(d, 'resp-creativos.txt'), [path.join(d, 'conector', 'creativos-t1.json')]);
+  ok(g1.code === 0 && /1 filas/.test(g1.out) && fs.existsSync(path.join(d, 'conector', 'creativos-t1.json')), `AUTO-E1: guardar.js acepta la respuesta de ads_get_creatives (ad_creatives) (${g1.out.trim()})`);
+  autoGrabar(d, 'resp-vacia.txt', { ad_entities: '[]', pagination: { next_cursor: 'xyz' } });
+  const g2 = correr('guardar.js', path.join(d, 'resp-vacia.txt'), [path.join(d, 'conector', 'x-p4.json')]);
+  ok(g2.code === 0 && /vino vacía.*seguir pidiendo/.test(g2.out), 'AUTO-E3a: guardar.js avisa que una página vacía con next_cursor no es el final');
+  // Serie de páginas con una vacía en el medio (como 526, 100, 145, 0, 19, 0 en una cuenta real): se leen todas.
+  const { leerConector } = require(path.join(S, 'comun'));
+  const pag = (n, cur) => JSON.stringify({ ad_entities: JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: String(i) }))), ...(cur ? { pagination: { next_cursor: cur } } : {}) });
+  const base = path.join(d, 'conector', 'serie');
+  [[3, 'a'], [0, 'b'], [2, 'c'], [0, null]].forEach(([n, c], i) => fs.writeFileSync(`${base}${i ? '-p' + (i + 1) : ''}.json`, pag(n, c)));
+  let filas = null; try { filas = leerConector(base + '.json'); } catch (e) { filas = e.message; }
+  fs.writeFileSync(`${base}-p4.json`, pag(0, 'd'));
+  let corta = null; try { leerConector(base + '.json'); } catch (e) { corta = e.message; }
+  ok(Array.isArray(filas) && filas.length === 5 && /next_cursor.*serie-p5\.json/.test(corta || ''), `AUTO-E3b: una página vacía en el medio de la serie no corta la lectura; si la última trae cursor, convertir.js frena y dice qué página falta (${Array.isArray(filas) ? filas.length : filas})`);
+}
+
 console.log('Prueba de revision-semanal-meta-ads');
 ['ecommerce', 'leads'].forEach(cuenta);
 escenarios();
 conector();
 tiposDeResultado();
 ronda1();
+autoA();
+autoB();
+autoC();
+autoD();
+autoE();
+// Carpeta de la corrida nueva (nueva-corrida.js): toma la última terminada, apunta a ella y no pisa una de hoy.
+{ const C = path.join(BASE, 'auto-cliente'); fs.rmSync(C, { recursive: true, force: true }); fs.mkdirSync(C, { recursive: true });
+  const n0 = correr('nueva-corrida.js', C, ['--automatico', '--fecha', '2027-01-11']);
+  const prev = path.join(C, '2027-01-04'); fs.mkdirSync(prev); autoGrabar(prev, 'config.json', { cliente: 'Demo', modo: 'ecommerce', fecha_analisis: '2027-01-04', contexto: ['promo'], corrida_anterior: null, conjuntos_confirmados: true, conjuntos: { 101: { funcion: 'frio' } } });
+  const n1 = correr('nueva-corrida.js', C, ['--automatico', '--fecha', '2027-01-11']);
+  autoGrabar(prev, 'metricas.json', {});
+  const n2 = correr('nueva-corrida.js', C, ['--automatico', '--fecha', '2027-01-11']), cN = n2.code === 0 ? autoLeer(path.join(C, '2027-01-11'), 'config.json') : {};
+  ok(n0.code === 3 && n1.code === 3 && n2.code === 0 && cN.corrida_anterior === path.join('..', '2027-01-04') && cN.fecha_analisis === '2027-01-11' && cN.contexto.length === 0 && cN.modo_automatico === true && cN.conjuntos['101'].funcion === 'frio', 'AUTO-F1: nueva-corrida.js frena sin corrida anterior terminada y, con una, arma la de hoy apuntando a ella con los conjuntos confirmados');
+  autoGrabar(path.join(C, '2027-01-11'), 'config.json', { ...cN, contexto: ['ya cargado'] });
+  const n3 = correr('nueva-corrida.js', C, ['--fecha', '2027-01-11']);
+  ok(n3.code === 0 && autoLeer(path.join(C, '2027-01-11'), 'config.json').contexto[0] === 'ya cargado', 'AUTO-F1: si la carpeta de hoy ya tiene config.json no la pisa'); }
 if (!process.argv.includes('--dejar')) fs.rmSync(BASE, { recursive: true, force: true });
 // Segunda prueba: el validador de acciones (campos fijos). Una sola corrida dice "Todo OK" de todo.
 try { const o = execFileSync('node', [path.join(__dirname, 'probar-validador.js')], { encoding: 'utf8', stdio: 'pipe' }); ok(/Todo OK/.test(o), 'probar-validador.js: ' + o.trim().split('\n').pop()); } catch (e) { ok(false, 'probar-validador.js falló: ' + String(e.stdout || e.message).split('\n').slice(-6).join(' | ')); }

@@ -26,6 +26,7 @@
  "contexto": [
   "Lo que pasó en la cuenta y no está en los números: promos, faltantes de stock, cambios hechos la semana pasada."
  ],
+ "modo_automatico": false,
  "_ayuda": {
   "modo": "Con el conector oficial cada tipo de resultado corre con el suyo (compras en ecommerce, el resto en leads) y modo solo dice adónde va GA4: ecommerce cruza GA4 con compras, leads con el tipo de ga4_tipo o de resultado. Con Meta redes: ecommerce (compras y ROAS) o leads (clientes potenciales o conversaciones); en leads hay que completar resultado y ga4_evento.",
   "cuentas.meta": "ID numérico de la cuenta publicitaria de Meta, sin \"act_\" (sale de ads_get_ad_accounts del conector de Meta).",
@@ -44,6 +45,7 @@
   "tipo_cambio_usd": "Unidades de moneda local por dólar, del día (con USD no hace falta). Sirve para el rango de anuncios activos por conjunto del manual. No se guarda en fichas: se consulta cada vez.",
   "ultimo_cambio_presupuesto": "Fecha del último cambio de presupuesto de cada conjunto, por ejemplo { \"Frío | Amplio\": \"2026-11-20\" }. Entre cambios, 7 días (5 si es urgente).",
   "tipos": "Opcional. Objetivo por tipo de resultado, con la clave que muestra el resumen (por ejemplo { \"conversaciones\": { \"cpa_objetivo\": 2.5 }, \"compras\": { \"roas_piso\": 4 } }). Sin él, compras toma roas_piso y cpa_objetivo de arriba, y los demás tipos no tienen vara absoluta.",
-  "ga4_tipo": "Solo en leads con GA4: clave del tipo de resultado que se cruza con ga4_evento (por ejemplo \"leads-web\"). Sin él, va al tipo de resultado."
+  "ga4_tipo": "Solo en leads con GA4: clave del tipo de resultado que se cruza con ga4_evento (por ejemplo \"leads-web\"). Sin él, va al tipo de resultado.",
+  "modo_automatico": "true para una corrida sin una persona al lado: armar.js no se frena con conjuntos sin confirmar, les deja la función propuesta con \"confirmado\": false y el informe los marca. Para confirmar uno, \"confirmado\": true en ese conjunto; para confirmar todos, \"conjuntos_confirmados\": true."
  }
 }

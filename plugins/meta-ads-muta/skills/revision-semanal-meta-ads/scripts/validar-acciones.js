@@ -212,6 +212,9 @@ function validarAcciones(N, M) {
         frases(String(v)).forEach(f => { const otro = nombraAlgo(f, ajenos); if (otro && esRecomendacion(f)) E(`"${campo}" da una orden sobre "${otro}", que no es de esta acción: "${f.slice(0, 80)}". Escribí esa recomendación como su propia acción, con tipo y campos.`); });
       });
     }
+    // ---- modo automático: la función del conjunto la propuso armar.js y nadie la confirmó. No frena, avisa y el informe lo marca ----
+    out.sin_confirmar = [...new Set([cj, dest].filter(c => c && c.funcion_sin_confirmar).map(c => c.n))];
+    if (out.sin_confirmar.length) avisos.push(`Acción ${i + 1} (${a.tipo}): la función de ${out.sin_confirmar.map(n => `"${n}"`).join(' y ')} está sin confirmar (la propuso el modo automático). El informe la marca; confirmala antes de ejecutar.`);
     // ---- "otra": solo acciones que NO tocan la cuenta de Meta ----
     if (a.tipo === 'otra') {
       const t = String(a.texto || '').toLowerCase(), tc = String(a.texto || '') + ' ' + out.condicion;
