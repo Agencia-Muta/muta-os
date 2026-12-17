@@ -119,25 +119,56 @@ const segU30 = crudo('segmentos-ult30.json');
 const repartoSeg = {};
 segU30.forEach(r => { if (!okObj(r[0])) return; const o = repartoSeg[claveSet(r, 3 + NM + 2, 1)] ||= {}; const k = SEG[r[2]] || 'sin_clasificar'; o[k] = (o[k] || 0) + num(r[3]); });
 const corto = n => n.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').replace(/^[\s|·\-–:]+|[\s|·\-–:]+$/g, '').trim().slice(0, 48) || n.slice(0, 48);
+// Muta: la configuración del conjunto manda sobre el nombre. El nombre solo decide si no hay ningún otro dato, y si
+// no coincide con lo que dicen la configuración o Meta, se avisa en el informe.
+const RE_COMPRA = /(compra|comprador|cliente|purchase|bbdd|recompra)/i;
+const RE_REDES = /\b(ig|instagram|interacc|redes|seguidor|thruplay|video|mensaj|whatsapp|wsp)/i;
+// Solo públicos personalizados (sin similares) y Advantage+ apagado: Meta no puede salir de ahí, es remarketing aunque
+// el reparto de Meta diga otra cosa (si la cuenta no define "público activo", los visitantes de la web salen como nuevos).
+// Con similares o con Advantage+ prendido, los públicos son una sugerencia y decide a quién le llegó.
+function porConfiguracion(n) {
+  const p = infoDe(n)?.publicos;
+  if (!p || !p.incluye.length || p.similares || p.advantage === 1) return null;
+  const lista = p.incluye.slice(0, 3).join(', ') + (p.incluye.length > 3 ? ` y ${p.incluye.length - 3} más` : '');
+  if (p.incluye.every(x => RE_COMPRA.test(x))) return { funcion: 'caliente', publico: 'existing', por: `su configuración apunta solo a compradores (${lista})` };
+  return { funcion: 'tibio', publico: p.incluye.every(x => RE_REDES.test(x)) ? 'rmk_redes' : 'rmk_web', por: `su configuración apunta solo a públicos personalizados, sin similares y con Advantage+ apagado (${lista})` };
+}
+// Lo que dice el nombre (reglas de Lisandro, más "frío" para poder avisar cuando no coincide).
+function porNombre(nom, act) {
+  if (/\b(rmk|remarketing|retargeting|retarget|tibio|caliente|engaged|visitantes|carrito|abandon)/.test(nom)) return { funcion: act > 0.5 ? 'caliente' : 'tibio', por: 'el nombre dice remarketing' };
+  if (/\b(existing|clientes actuales|bbdd|base de compradores|recompra)/.test(nom) && !/sin compradores|excl/.test(nom)) return { funcion: 'caliente', por: 'el nombre apunta a compradores' };
+  if (/\b(fr[ií]o|prospecting|prospecci[oó]n|broad|amplio|similar|lookalike)\b/.test(nom)) return { funcion: 'frio', por: 'el nombre dice frío' };
+  return null;
+}
 function proponer(n) {
-  const nm = nombreDe(n), s = repartoSeg[n] || {}, t = Object.values(s).reduce((a, b) => a + b, 0) || 1;
-  const nuevo = (s.nuevo || 0) / t, activo = (s.activo || 0) / t, act = (s.actuales || 0) / t;
+  const nm = nombreDe(n), s = repartoSeg[n] || {};
+  const conocido = (s.nuevo || 0) + (s.activo || 0) + (s.actuales || 0), total = conocido + (s.sin_clasificar || 0);
+  const nuevo = conocido ? (s.nuevo || 0) / conocido : 0, activo = conocido ? (s.activo || 0) / conocido : 0, act = conocido ? (s.actuales || 0) / conocido : 0;
   const nom = nm.toLowerCase();
-  let funcion, por;
   const goal = infoDe(n)?.optimization_goal || null;
   // Con el dato, decide qué optimiza el conjunto; sin el dato, el nombre.
   // Con tipos de resultado no se excluye nada: cada conjunto ya está con los de su mismo resultado.
   if (!TIPO && goal && !metas.includes(goal)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: `optimiza por ${goal}: no es el resultado de la cuenta (${modo}), no se mezcla con la venta` };
   if (!TIPO && !goal && /(mensaje|wsp|whatsapp|mayorista|interacci|reconocimiento|alcance|tr[aá]fico)/.test(nom)) return { corto: corto(nm), funcion: 'excluir', publico: null, _por_que: 'el nombre dice mensajes, mayorista, interacción o alcance: no se mezcla con la venta' };
-  if (t === 1) return { corto: corto(nm), funcion: 'frio', publico: null, _por_que: 'sin datos de público en los últimos 30 días (solo gastó el período anterior): revisar' };
-  if (/\b(rmk|remarketing|retargeting|retarget|tibio|caliente|engaged|visitantes|carrito|abandon)/.test(nom)) { funcion = act > 0.5 ? 'caliente' : 'tibio'; por = 'el nombre dice remarketing'; }
-  else if (/\b(existing|clientes actuales|bbdd|base de compradores|recompra)/.test(nom) && !/sin compradores|excl/.test(nom)) { funcion = 'caliente'; por = 'el nombre apunta a compradores'; }
-  else if (nuevo >= 0.6) { funcion = 'frio'; por = `${Math.round(nuevo * 100)}% del gasto va a público nuevo`; }
-  else if (act >= 0.5) { funcion = 'caliente'; por = `${Math.round(act * 100)}% del gasto va a clientes actuales`; }
-  else if (activo + act >= 0.5) { funcion = 'tibio'; por = `${Math.round((activo + act) * 100)}% del gasto va a público activo o clientes`; }
-  else { funcion = 'frio'; por = `mezcla de públicos (${Math.round(nuevo * 100)}% nuevo): se toma como frío amplio`; }
-  const publico = funcion === 'frio' ? null : funcion === 'caliente' ? 'existing' : (/\b(ig|instagram|interacc|redes|mensaj|video|whatsapp|wsp)/.test(nom) ? 'rmk_redes' : 'rmk_web');
-  return { corto: corto(nm), funcion, publico, _por_que: por + ` (nuevo ${Math.round(nuevo * 100)}% · activo ${Math.round(activo * 100)}% · actuales ${Math.round(act * 100)}%)` };
+  const reparto = conocido ? ` (Meta: nuevo ${Math.round(nuevo * 100)}% · activo ${Math.round(activo * 100)}% · actuales ${Math.round(act * 100)}%)` : '';
+  const nombre = porNombre(nom, act), config = porConfiguracion(n);
+  let funcion, por, publico = null;
+  if (config) ({ funcion, publico, por } = config);
+  else if (conocido) {
+    // Reparto de Meta, con los umbrales de Lisandro.
+    if (nuevo >= 0.6) { funcion = 'frio'; por = `${Math.round(nuevo * 100)}% del gasto va a público nuevo`; }
+    else if (act >= 0.5) { funcion = 'caliente'; por = `${Math.round(act * 100)}% del gasto va a clientes actuales`; }
+    else if (activo + act >= 0.5) { funcion = 'tibio'; por = `${Math.round((activo + act) * 100)}% del gasto va a público activo o clientes`; }
+    else { funcion = 'frio'; por = `mezcla de públicos (${Math.round(nuevo * 100)}% nuevo): se toma como frío amplio`; }
+  }
+  else if (nombre) ({ funcion, por } = nombre), por += total ? ': Meta no informa a qué público le llega y la configuración no lo define' : ': sin datos de público en los últimos 30 días';
+  else { funcion = 'frio'; por = total ? 'Meta no informa a qué público le llega y la configuración no lo define: se toma como frío' : 'sin datos de público en los últimos 30 días (solo gastó el período anterior): revisar'; }
+  if (!publico) publico = funcion === 'frio' ? null : funcion === 'caliente' ? 'existing' : (RE_REDES.test(nom) ? 'rmk_redes' : 'rmk_web');
+  const NFN = { frio: 'frío', tibio: 'tibio', caliente: 'caliente' };
+  // Solo se avisa cuando uno dice frío y el otro remarketing (tibio contra caliente no cambia la vara de la misma forma).
+  const choca = nombre && (nombre.funcion === 'frio') !== (funcion === 'frio');
+  const nombre_no_coincide = choca ? `${nombre.por}, pero ${config ? 'su configuración' : 'lo que reporta Meta'} lo hace ${NFN[funcion]}: se analiza como ${NFN[funcion]}; revisar el nombre o la segmentación` : null;
+  return { corto: corto(nm), funcion, publico, _por_que: por + reparto + (nombre_no_coincide ? ` · no coincide con el nombre (${nombre.por})` : ''), nombre_no_coincide };
 }
 cfg.conjuntos ||= {};
 // config.conjuntos va por ID del conjunto. Una config vieja que va por nombre sigue valiendo si el nombre es único.
@@ -261,7 +292,7 @@ const datos = {
   // Fecha del último cambio de presupuesto por conjunto. En config puede ir por ID, nombre o nombre corto.
   ultimo_cambio_presupuesto: Object.fromEntries(Object.entries(cfg.ultimo_cambio_presupuesto || {}).map(([k0, v]) => { const kk = Object.keys(C).find(x => x === k0 || (cfgDe(x).corto === k0 || nombreDe(x) === k0 || etiqueta[x] === k0) && true); return [kk ? K(kk) : k0, v]; })),
   conjuntos: Object.fromEntries(Object.entries(C).map(([k, c]) => { const i = infoDe(k) || {}; const pc = i.presupuesto_conjunto_dia > 0 ? { presupuesto_en: 'conjunto', presupuesto_dia: i.presupuesto_conjunto_dia } : i.presupuesto_campana_dia > 0 ? { presupuesto_en: 'campaña', presupuesto_dia: i.presupuesto_campana_dia } : { presupuesto_en: null, presupuesto_dia: null };
-    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, funcion_sin_confirmar: sinConfirmar(k), optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
+    return [K(k), { nombre: nombreDe(k), id: REG[k].id || i.id || null, key: k, campana: campDe[k], campana_id: i.campana_id ?? null, funcion: c.funcion, publico: c.publico || null, funcion_sin_confirmar: sinConfirmar(k), optimization_goal: i.optimization_goal || null, destino: i.destino ?? null, apunta: i.apunta ?? null, nombre_no_coincide: proponer(k).nombre_no_coincide || null, aprendizaje_status: i.aprendizaje_status ?? null, aprendizaje_conversiones: i.aprendizaje_conversiones ?? null, ...pc, presupuesto_vitalicio: !pc.presupuesto_en && !!(i.presupuesto_conjunto_vitalicio || i.presupuesto_campana_vitalicio) }]; })),
   conjuntos_sin_confirmar: sinConf,
   bloques, anuncios, segmentos: { ult30: segs(segU30), S4: segs(crudo('segmentos-S4.json')) }, cuenta, tienda, ga4, aviso_ga4: avisoGA4
 };

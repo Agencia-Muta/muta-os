@@ -162,6 +162,8 @@ if (fs.existsSync(path.join(carpetaFuente, 'conjuntos-config.json'))) {
     if (adv === 1) txt += ' · público Advantage+ activado (los públicos son una sugerencia: Meta puede salir de ahí)';
     else if (adv === 0) txt += ' · público Advantage+ apagado';
     i.apunta = txt;
+    // Lo mismo como dato, para que armar.js decida la función del conjunto con la configuración y no solo con el nombre.
+    i.publicos = { incluye: otros, similares: sim.length, excluye: exc, advantage: adv ?? null };
   });
 }
 g('conjuntos-info.json', Object.values(info));
