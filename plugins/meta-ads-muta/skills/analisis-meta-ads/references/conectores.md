@@ -57,7 +57,7 @@ Los costos y tasas se calculan con código, nunca a ojo ni promediando promedios
 
 ```
 node <skill>/scripts/tabla.js <carpeta>/adset.json --anterior <carpeta>/adset-anterior.json
-node <skill>/scripts/tabla.js <carpeta>/ad.json
+node <skill>/scripts/tabla.js <carpeta>/ad.json --hasta <último día> --funcion <id conjunto>=frio,<id conjunto>=tibio,...
 node <skill>/scripts/tabla.js <carpeta>/tendencia.json --tendencia
 node <skill>/scripts/tabla.js <carpeta>/adset-leads.json --resultado lead      # Meta redes
 ```

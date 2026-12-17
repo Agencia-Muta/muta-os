@@ -36,18 +36,21 @@ Con objetivo, semáforo del conjunto o la campaña contra ese objetivo: en el ob
 
 **Llegar a la vara.** Un conjunto llega a la vara cuando tiene resultados con un costo aceptable o un retorno dentro del rango del cliente (la absoluta, no el promedio). Decide si se puede escalar y cuántos cambios se le hacen.
 
-**Vara de cada anuncio**, en este orden:
-1. El CPA objetivo del cliente.
-2. El ROAS de equilibrio del cliente pasado a CPA con el ticket del segmento (facturación sobre compras del período).
-3. El piso general de ROAS 3 pasado a CPA igual.
-4. En clientes potenciales sin objetivo: el costo por resultado de su segmento (mismo tipo y misma función).
-5. Sin ticket ni resultados en el segmento: "sin vara". Se dice y no se propone nada.
+**Vara de cada anuncio (relativa).** Es la que usan Ganador, capilla y poda, en este orden:
+1. El CPA objetivo del cliente, si existe.
+2. Si su segmento (mismo tipo de resultado y misma función) tuvo resultados: el CPA del segmento. Si el anuncio pesa 30% o más del gasto de su segmento, el CPA del resto del segmento sin él, porque el promedio lo arma él mismo.
+3. Si el segmento (o el resto) no tuvo resultados: el CPA de equilibrio, que es el ticket dividido el ROAS de equilibrio del cliente o, sin él, el piso general de 3.
+4. Sin ticket ni resultados: "sin vara". Se dice y no se propone nada.
 
-La comparación contra el segmento marca al ganador y ordena; nunca manda a poda a un anuncio que cumple la vara absoluta. Si un anuncio pesa 30% o más del gasto de su segmento, se lo compara contra el resto del segmento sin él: el promedio lo arma él mismo.
+Los números del segmento y del resto salen de `tabla.js --funcion`, nunca a mano.
+
+**La vara absoluta solo protege y frena.** Nunca marca al ganador:
+- un anuncio que vendió con ROAS igual o mayor al de equilibrio (o al piso) no va a poda por rendir peor que su segmento: queda en capilla;
+- un anuncio con 2 CPA de equilibrio gastados y ROAS debajo del piso no queda "Normal" ni "Ganador" (ver abajo).
 
 ## 4. Lectura por anuncio
 
-Se evalúa en este orden y el primero que corresponde manda. "CPA" es el de la vara del anuncio (en clientes potenciales, su costo por resultado); "gastó N CPA" es su gasto dividido esa vara. "Su segmento" es el resto de los anuncios del mismo tipo de resultado y la misma función.
+Se evalúa en este orden y el primero que corresponde manda. "Vara" es la relativa del anuncio (en clientes potenciales, costo por resultado); "gastó N CPA" es su gasto dividido esa vara. Ticket, ROAS, carrito, pago iniciado, clic y CTR "de su segmento" se toman del mismo lugar que la vara (segmento o resto del segmento).
 
 1. **En prueba (por tiempo).** Menos de 7 días circulando al cierre del período (`created_time`). No se apaga: "no hay gasto suficiente para sacar una conclusión".
 2. **Sin vara.** Ver arriba. Se dice y no se propone nada.
@@ -55,7 +58,7 @@ Se evalúa en este orden y el primero que corresponde manda. "CPA" es el de la v
 4. **Ganador.** 3 resultados o más, CPA 20% mejor que su vara o más y, en compras, ROAS de al menos 80% del de su segmento.
 5. **En prueba (por gasto).** Menos de 2 CPA gastados. Con 1 CPA, un anuncio que rinde como el promedio queda en cero ventas por azar el 37% de las veces; con 2, el 14%.
 6. **Vende ticket alto** (solo compras). 2 compras o más, ticket 30% o más alto que el de su segmento y ROAS de al menos 90% del de su segmento: no se juzga con la vara del producto barato.
-7. **Fatigado.** Frecuencia arriba del tope de su público y, en la última semana del período contra la anterior, el CTR cae 15% o más o el ROAS cae 20% o más (pide datos por día). Se renueva el creativo o el ángulo, no se apaga. Antes de hablar de fatiga, revisar stock por variante (talle, color) del producto que muestra.
+7. **Fatigado.** Frecuencia arriba del tope de su público y, en la última semana del período contra la anterior, el CTR cae 15% o más o el ROAS cae 20% o más (pide datos por día). Se renueva el creativo o el ángulo, no se apaga.
 8. **El resto, en este orden:**
    - **En capilla por una venta:** exactamente 1 venta con menos de 3 CPA gastados. Se vigila, no se poda.
    - **En capilla sobre el equilibrio:** vendió con ROAS igual o mayor al ROAS de equilibrio (del cliente o el piso general) pero rinde peor que su segmento. Vigilar, no podar.

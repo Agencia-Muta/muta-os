@@ -6,6 +6,8 @@
  *
  *   node tabla.js <respuesta.json> [--anterior <respuesta.json>] [--resultado <campo>] [--hasta AAAA-MM-DD] [--tendencia]
  * - --hasta: último día del período, para contar los días que lleva circulando cada anuncio (created_time).
+ * - --funcion <id>=frio,<id>=tibio,...: por cada tipo de resultado, totales por función (el segmento) y, para cada fila que pesa
+ *   30% o más de su segmento, los del resto sin ella. Son la vara relativa del anuncio: la consulta tiene que traer todo el segmento.
  *
  * - Las páginas siguientes se leen solas si están al lado: <archivo>-p2.json, -p3.json...
  * - Con la columna Resultados (results) separa una tabla por tipo de resultado: nunca mezcla compras con mensajes.
@@ -17,9 +19,11 @@
 const fs = require('fs');
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
-const archivo = args.find((a, i) => !a.startsWith('--') && !['--anterior', '--resultado', '--hasta'].includes(args[i - 1]));
+const archivo = args.find((a, i) => !a.startsWith('--') && !['--anterior', '--resultado', '--hasta', '--funcion'].includes(args[i - 1]));
 if (!archivo) { console.error('Uso: node tabla.js <respuesta.json> [--anterior <respuesta.json>] [--resultado <campo>] [--tendencia]'); process.exit(1); }
 const CAMPO_RES = opt('--resultado'), TENDENCIA = args.includes('--tendencia'), HASTA = opt('--hasta');
+// --funcion <id de conjunto>=frio,<id>=tibio...: arma el segmento (mismo tipo de resultado y misma función) para la vara de cada anuncio.
+const FUNC = Object.fromEntries((opt('--funcion') || '').split(',').filter(x => x.includes('=')).map(x => x.split('=').map(s => s.trim())));
 // --resultado OBJETIVO=campo,OBJETIVO=campo: un campo de resultado por objetivo de optimización (Meta redes, cuentas con varios objetivos).
 const POR_OBJETIVO = Object.fromEntries((CAMPO_RES || '').split(',').filter(x => x.includes('=')).map(x => x.split('=').map(s => s.trim())));
 
@@ -109,7 +113,9 @@ const mediana = l => { const v = l.filter(x => x != null && isFinite(x)).sort((a
 const filas = leer(archivo);
 if (!filas.length) { console.log('La respuesta no trae filas.'); process.exit(0); }
 const grupos = agrupar(filas);
-const prev = opt('--anterior') ? new Map(agrupar(leer(opt('--anterior'))).map(a => [`${a.tipo}|${a.id}`, metricas(a)])) : null;
+const gPrev = opt('--anterior') ? agrupar(leer(opt('--anterior'))) : null;
+const prev = gPrev ? new Map(gPrev.map(a => [`${a.tipo}|${a.id}`, metricas(a)])) : null;
+const sumar = l => metricas(l.reduce((acc, a) => { SUMA.forEach(c => acc.s[c] = (acc.s[c] || 0) + (a.s[c] || 0)); acc.res += a.res; return acc; }, { s: {}, res: 0, otros: {}, freq: null }));
 const moneda = (filas.find(e => e.amount_spent && typeof e.amount_spent === 'object')?.amount_spent?.unit) || '';
 const hayVideo = grupos.some(a => a.s.video_play_actions > 0);
 const hay3s = grupos.some(a => a.s['3_second_video_plays'] > 0), hayRk = filas.some(e => e.quality_ranking);
@@ -127,6 +133,16 @@ for (const tipo of tipos) {
   const porPadre = {}, porPadreV = {}; l.forEach(({ a, m }) => { porPadre[a.padre_id] = (porPadre[a.padre_id] || 0) + m.spend; porPadreV[a.padre_id] = (porPadreV[a.padre_id] || 0) + (hayCompras ? a.s.omni_purchase_values : a.res); });
   const medG = mediana(l.filter(x => x.m.plays >= 100).map(x => x.m.gancho)), medD = mediana(l.filter(x => x.m.plays >= 100).map(x => x.m.desarrollo));
   console.log(`\n== Resultado: ${tipo} · ${l.length} filas · gasto ${f2(T.spend)} (${pc(T.spend / totalCuenta)} de la consulta) · ${f0(T.res)} resultados · costo por resultado ${f2(T.cpr)}${/purchase/i.test(tipo) || T.compras ? ` · ROAS ${f2(T.roas)}` : ''}`);
+  if (gPrev) { const P = gPrev.filter(a => a.tipo === tipo); if (P.length) { const Tp = sumar(P); console.log(`   Contra el período anterior: gasto ${pc(Tp.spend ? T.spend / Tp.spend - 1 : null)} · resultados ${pc(Tp.res ? T.res / Tp.res - 1 : null)} · costo por resultado ${pc(Tp.cpr && T.cpr ? T.cpr / Tp.cpr - 1 : null)}${hayCompras ? ` · ROAS ${pc(Tp.roas && T.roas ? T.roas / Tp.roas - 1 : null)}` : ''} (antes: gasto ${f2(Tp.spend)}, ${f0(Tp.res)} resultados, costo ${f2(Tp.cpr)}${hayCompras ? `, ROAS ${f2(Tp.roas)}` : ''})`); } else console.log('   Contra el período anterior: este tipo no existía'); }
+  if (Object.keys(FUNC).length) {
+    const fn = a => FUNC[a.padre_id] || FUNC[a.id] || 'sin función';
+    const seg = {}; l.forEach(({ a }) => (seg[fn(a)] ||= []).push(a));
+    const lin = (m) => `gasto ${f2(m.spend)} · ${f0(m.res)} resultados · CPA ${f2(m.cpr)}${hayCompras ? ` · ROAS ${f2(m.roas)} · ticket ${f2(m.ticket)} · c/ATC ${f2(m.c_atc)} · c/IC ${f2(m.c_ic)}` : ''} · CPC ${f2(m.cpc)} · CTR ${pc(m.ctr)}`;
+    for (const [fnn, as] of Object.entries(seg)) {
+      const S = sumar(as); console.log(`   Segmento ${fnn}: ${lin(S)}`);
+      as.filter(a => S.spend && a.s.amount_spent / S.spend >= 0.3 && as.length > 1).forEach(a => console.log(`     Resto de ${fnn} sin "${corto(a.nombre)}" (${pc(a.s.amount_spent / S.spend)} del segmento): ${lin(sumar(as.filter(x => x !== a)))}`));
+    }
+  }
   if (hayVideo && medG != null) console.log(`   Mediana de los videos de este tipo: gancho (25%/reprod.) ${pc(medG)} · desarrollo (final/25%) ${pc(medD)}`);
   const cab = ['nombre', 'id', 'gasto', '%padre', hayCompras ? '%fact' : '%res', 'res', 'c/res', ...(hayCompras ? ['compras', 'ROAS', 'ticket', 'c/ATC', 'c/IC'] : []), 'CTR', 'CPC', 'CPM', 'frec',
     ...(hay3s ? ['hook3s'] : []), ...(hayVideo ? ['gancho', 'desarr', 't̄'] : []), ...(hayRk ? ['Q/E/C'] : []), ...(prev ? ['Δc/res', 'Δgasto'] : [])];

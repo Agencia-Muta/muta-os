@@ -30,7 +30,7 @@ No es para la revisión de todos los lunes con estados que siguen semana a seman
 
 ### 1. Datos
 
-Leer `references/conectores.md` y pedir, de a una consulta, de lo general a lo particular: campañas, conjuntos (con configuración y aprendizaje), a quién se lo mostró Meta, el período anterior y, donde el diagnóstico apunte, anuncios y tendencia diaria o mensual. Guardar cada respuesta y calcular con `scripts/tabla.js`: los costos y las tasas salen del script, nunca a ojo.
+Leer `references/conectores.md` y pedir, de a una consulta, de lo general a lo particular: campañas, conjuntos (con configuración y aprendizaje), a quién se lo mostró Meta, el período anterior y, donde el diagnóstico apunte, anuncios y tendencia diaria o mensual. Guardar cada respuesta y calcular con `scripts/tabla.js`: los costos y las tasas salen del script, nunca a ojo. La consulta de anuncios trae todos los conjuntos del mismo tipo de resultado (también los pausados), y se corre con `--funcion` para que el script dé la vara de cada segmento; con `--anterior`, la variación de cada tipo.
 
 Si el período es corto (menos de 7 días), casi todo queda "en prueba": se lee tendencia y entrega, no se proponen podas. Con máximo histórico no hay período anterior: la comparación es entre meses.
 
