@@ -50,7 +50,7 @@ El paso con el % más bajo es donde se pierde más audiencia → ahí está la o
 | % Ver contenido / Visitas p.d. | 🔴 <60% / 🟡 60-100% / 🟢 >100% | Landing no convierte |
 | % Visitas p.d. / Clics salientes | 🔴 <50% / 🟡 50-70% / 🟢 >70% | Página lenta o mala UX |
 | CTR saliente | 🔴 <1% / 🟡 1-2% / 🟢 >2% | Creativo débil |
-| Hook rate (reprod. de 3 s / impresiones) | 🔴 <15% / 🟡 15-25% / 🟢 >25% | Hook no engancha |
+| Hook rate (reprod. de 3 s / impresiones) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | Hook no engancha |
 | Tiempo promedio reproducción | 🔴 <3s / 🟡 3-6s / 🟢 >6s | Contenido no retiene |
 | Frecuencia | 🟢 <3 / 🟡 3-5 / 🔴 >5 | Fatiga de audiencia |
 | Diagnósticos de relevancia | 🟢 ABOVE_AVERAGE / 🔴 BELOW_AVERAGE | Calidad en subasta |
@@ -80,7 +80,7 @@ El paso con el % más bajo es donde se pierde más audiencia → ahí está la o
 | Costo por conversación | Objetivo del usuario | Eficiencia general |
 | Tasa conversación (conv. / clics únicos) | 🔴 <30% / 🟡 30-50% / 🟢 >50% | El ad atrae clics pero no convierte a mensajes |
 | CTR único | 🔴 <1% / 🟡 1-2% / 🟢 >2% | Creativo no genera interés |
-| Hook rate (reprod. de 3 s / impresiones) | 🔴 <15% / 🟡 15-25% / 🟢 >25% | Hook no engancha |
+| Hook rate (reprod. de 3 s / impresiones) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | Hook no engancha |
 | Tiempo promedio reproducción | 🔴 <3s / 🟡 3-6s / 🟢 >6s | Contenido no retiene |
 | Frecuencia | 🟢 <3 / 🟡 3-5 / 🔴 >5 | Fatiga de audiencia |
 | Diagnósticos de relevancia | 🟢 ABOVE_AVERAGE / 🔴 BELOW_AVERAGE | Calidad en subasta |
@@ -104,7 +104,7 @@ El paso con el % más bajo es donde se pierde más audiencia → ahí está la o
 | CPL | Objetivo del usuario | Eficiencia general |
 | Tasa conversión (leads / clics únicos) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | Formulario no convierte |
 | CTR único | 🔴 <1% / 🟡 1-2% / 🟢 >2% | Creativo no genera interés |
-| Hook rate (reprod. de 3 s / impresiones) | 🔴 <15% / 🟡 15-25% / 🟢 >25% | Hook no engancha |
+| Hook rate (reprod. de 3 s / impresiones) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | Hook no engancha |
 | Tiempo promedio reproducción | 🔴 <3s / 🟡 3-6s / 🟢 >6s | Contenido no retiene |
 | Frecuencia | 🟢 <3 / 🟡 3-5 / 🔴 >5 | Fatiga de audiencia |
 | Diagnósticos de relevancia | 🟢 ABOVE_AVERAGE / 🔴 BELOW_AVERAGE | Calidad en subasta |
@@ -133,7 +133,7 @@ Impresiones → Clics salientes → Visitas p.d. → Lead
 | Tasa conversión (leads / visitas p.d.) | 🔴 <10% / 🟡 10-20% / 🟢 >20% | Landing no convierte |
 | % Visitas p.d. / Clics salientes | 🔴 <50% / 🟡 50-70% / 🟢 >70% | Página lenta o mala UX |
 | CTR saliente | 🔴 <1% / 🟡 1-2% / 🟢 >2% | Creativo débil |
-| Hook rate (reprod. de 3 s / impresiones) | 🔴 <15% / 🟡 15-25% / 🟢 >25% | Hook no engancha |
+| Hook rate (reprod. de 3 s / impresiones) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | Hook no engancha |
 | Tiempo promedio reproducción | 🔴 <3s / 🟡 3-6s / 🟢 >6s | Contenido no retiene |
 | Frecuencia | 🟢 <3 / 🟡 3-5 / 🔴 >5 | Fatiga de audiencia |
 | Diagnósticos de relevancia | 🟢 ABOVE_AVERAGE / 🔴 BELOW_AVERAGE | Calidad en subasta |
@@ -154,7 +154,7 @@ Impresiones → Clics salientes → Visitas p.d. → Lead
 
 | Métrica | Semáforo | Qué señala si está mal |
 |---|---|---|
-| Hook rate (reprod. de 3 s / impresiones) | 🔴 <15% / 🟡 15-25% / 🟢 >25% | La audiencia no se detiene |
+| Hook rate (reprod. de 3 s / impresiones) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | La audiencia no se detiene |
 | Tiempo promedio reproducción | 🔴 <3s / 🟡 3-6s / 🟢 >6s | El mensaje no llega |
 | Frecuencia | 🟢 2-4 / 🟡 4-5 / 🔴 >5 | Audiencia saturada |
 | CTR único | 🔴 <1% / 🟡 1-2% / 🟢 >2% | Creativo no genera interés |
@@ -182,7 +182,7 @@ Impresiones → Clics salientes → Visitas p.d. → Lead
 
 | Punto | Benchmark | Señal |
 |---|---|---|
-| Hook rate (reprod. de 3 s / impresiones) | 🔴 <15% / 🟡 15-25% / 🟢 >25% | Primeros segundos no enganchan |
+| Hook rate (reprod. de 3 s / impresiones) | 🔴 <20% / 🟡 20-30% / 🟢 >30% | Primeros segundos no enganchan |
 | Hold rate (p25) | 🔴 <40% / 🟡 40-60% / 🟢 >60% | Video pierde audiencia rápido |
 | Completion rate (p100) | 🔴 <10% / 🟡 10-25% / 🟢 >25% | Video no se termina |
 
