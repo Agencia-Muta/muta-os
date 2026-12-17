@@ -123,7 +123,7 @@ Pasado el tope y con el ROAS o el costo por resultado empeorando: propuesta urge
 
 No cambian ningún estado ni la vara: un video que retiene poco y vende se sostiene, y uno que retiene mucho y no vende no se salva. Sirven para decir **qué** cambiar en un anuncio que se renueva o que podría rendir más.
 
-- **Hook rate** (reproducciones de 3 s sobre impresiones), por conjunto o campaña: debajo de 15% es malo, arriba de 25% es bueno. Meta no lo da por anuncio por el conector; la exportación del Administrador sí.
+- **Hook rate** (reproducciones de 3 s sobre impresiones), por conjunto o campaña: debajo de 20% es malo, arriba de 30% es bueno. Meta no lo da por anuncio por el conector; la exportación del Administrador sí.
 - **Por anuncio, gancho** (de los que reproducen, cuántos llegan al 25%) contra la mediana de los videos de la cuenta: si está claramente debajo, cambiar los primeros segundos y dejar el resto. Antes de descartar un anuncio que vende con gancho lento, recortarle el arranque y darle otra oportunidad.
 - **Desarrollo** (de los que llegan al 25%, cuántos terminan): si engancha y se cae, iterar el medio.
 - **Oferta:** si retiene como el resto pero hace menos clic que su segmento, el problema es la oferta o el llamado a la acción.
