@@ -16,7 +16,8 @@ const leer = f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 const { leerTipos } = require('./comun');
 const MINI = fs.existsSync(path.join(dir, 'miniaturas.json')) ? leer('miniaturas.json') : {};
 const ASSETS = path.join(__dirname, '..', 'assets');
-const b64 = f => 'data:image/png;base64,' + fs.readFileSync(path.join(ASSETS, f)).toString('base64');
+// Sin el archivo del logo (por ejemplo, en una copia que no trae los .png), el informe sale igual, sin logo.
+const b64 = f => { try { return 'data:image/png;base64,' + fs.readFileSync(path.join(ASSETS, f)).toString('base64'); } catch (e) { return ''; } };
 // Un informe por tipo de resultado. P es el prefijo de ids y clases (vacío en un informe de un solo tipo); S acota los selectores del script a su tipo.
 function renderTipo(M, N, MINI, P = '') {
 const S = P ? '#' + P + 'raiz ' : '';

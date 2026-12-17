@@ -2,7 +2,9 @@
 /*
  * Prepara la carpeta de la corrida de hoy de un cliente a partir de la última corrida terminada.
  *
- *   node nueva-corrida.js <carpeta-del-cliente> [--automatico] [--fecha AAAA-MM-DD]
+ *   node nueva-corrida.js <carpeta-del-cliente> [--automatico] [--fecha AAAA-MM-DD] [--meta <id de cuenta> --cliente <nombre>]
+ *
+ * Con --meta y sin corrida anterior, arma la primera corrida del cliente desde references/config-ejemplo.json.
  *
  * <carpeta-del-cliente> tiene una subcarpeta por corrida con nombre de fecha (AAAA-MM-DD). Toma la última que terminó
  * (tiene metricas.json, o tipos.json con métricas por tipo), crea <carpeta-del-cliente>/<hoy>/ y copia su config.json con:
@@ -30,8 +32,21 @@ const previas = fs.readdirSync(cliente).filter(n => /^\d{4}-\d{2}-\d{2}/.test(n)
 const destino = path.join(cliente, hoy);
 
 if (fs.existsSync(path.join(destino, 'config.json'))) { console.log(destino); process.exit(0); }
+const iM = args.indexOf('--meta'), meta = iM >= 0 ? args[iM + 1] : null;
+const iC = args.indexOf('--cliente'), nombre = iC >= 0 ? args[iC + 1] : path.basename(cliente);
+if (!previas.length && meta) {
+  // Cliente que nunca se corrió: config desde el ejemplo, con la cuenta. La función de cada conjunto la propone armar.js.
+  const ej = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'references', 'config-ejemplo.json'), 'utf8'));
+  delete ej._ayuda;
+  Object.assign(ej, { cliente: nombre, cuentas: { meta: String(meta), ga4: null, ga4_moneda: null }, fecha_analisis: fecha || null, corrida_anterior: null, contexto: [], cpa_objetivo: { frio: null, tibio: null, caliente: null } });
+  if (auto) ej.modo_automatico = true; else delete ej.modo_automatico;
+  fs.mkdirSync(destino, { recursive: true });
+  fs.writeFileSync(path.join(destino, 'config.json'), JSON.stringify(ej, null, 1));
+  console.error(`Corrida nueva en ${destino} · primera corrida del cliente${auto ? ' · modo automático' : ''}`);
+  console.log(destino); process.exit(0);
+}
 if (!previas.length) {
-  console.error(`No hay una corrida anterior terminada en ${cliente} (una subcarpeta AAAA-MM-DD con metricas.json). La primera corrida de un cliente se hace a mano, con una persona que confirma la función de cada conjunto.`);
+  console.error(`No hay una corrida anterior terminada en ${cliente} (una subcarpeta AAAA-MM-DD con metricas.json). Para un cliente que nunca se corrió, pasar --meta <id de cuenta>.`);
   process.exit(3);
 }
 const anterior = previas[previas.length - 1];

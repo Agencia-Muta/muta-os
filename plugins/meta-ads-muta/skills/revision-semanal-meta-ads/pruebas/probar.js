@@ -619,11 +619,7 @@ const narMin = (M, extra = {}) => ({ titulo: 'Demo', estado_sugerido: 'Prueba', 
 function autoA() {
   const d = autoCopiar('auto-a', d => { const c = autoLeer(d, 'config.json'); Object.assign(c, { modo_automatico: true, conjuntos: {}, conjuntos_confirmados: false }); autoGrabar(d, 'config.json', c); });
   correr('convertir.js', d);
-  // Sin conjuntos en config.json (cliente nuevo), el modo automático frena: la primera corrida es con una persona.
-  const a0 = correr('armar.js', d);
-  ok(a0.code === 3 && /primera corrida/.test(a0.out) && !Object.keys(autoLeer(d, 'config.json').conjuntos).length, 'AUTO-A0: en un cliente sin conjuntos confirmados, el modo automático frena y pide la primera corrida a mano');
-  // La persona corrió una vez a mano (quedan las propuestas sin confirmar) y después se programa en automático.
-  { const c0 = autoLeer(d, 'config.json'); c0.modo_automatico = false; autoGrabar(d, 'config.json', c0); correr('armar.js', d); const c1 = autoLeer(d, 'config.json'); c1.modo_automatico = true; autoGrabar(d, 'config.json', c1); }
+  // Cliente que nunca se corrió: el modo automático no frena, propone la función de cada conjunto y la deja sin confirmar.
   const a = correr('armar.js', d), c = autoLeer(d, 'config.json'), D = a.code === 0 ? autoLeer(d, 'datos.json') : null;
   ok(a.code === 0 && Object.values(c.conjuntos).every(x => x.confirmado === false) && /MODO AUTOMÁTICO/.test(a.out), `AUTO-A1: en modo automático armar.js no se frena (código ${a.code}) y deja cada conjunto propuesto con "confirmado": false`);
   ok(D && D.conjuntos_sin_confirmar.length === 3 && D.conjuntos_sin_confirmar.some(x => x.funcion === 'excluir' && /PROFILE_VISIT/.test(x.por_que)) && Object.values(D.conjuntos).every(x => x.funcion_sin_confirmar === true), 'AUTO-A2: datos.json lleva la marca por conjunto y la lista de sin confirmar, con los excluidos y su motivo');
@@ -782,6 +778,10 @@ autoE();
 // Carpeta de la corrida nueva (nueva-corrida.js): toma la última terminada, apunta a ella y no pisa una de hoy.
 { const C = path.join(BASE, 'auto-cliente'); fs.rmSync(C, { recursive: true, force: true }); fs.mkdirSync(C, { recursive: true });
   const n0 = correr('nueva-corrida.js', C, ['--automatico', '--fecha', '2027-01-11']);
+  { const NN = path.join(BASE, 'auto-cliente-nuevo'); fs.rmSync(NN, { recursive: true, force: true }); fs.mkdirSync(NN, { recursive: true }); }
+  const nN = correr('nueva-corrida.js', path.join(BASE, 'auto-cliente-nuevo'), ['--automatico', '--fecha', '2027-01-11', '--meta', '123', '--cliente', 'Nuevo']);
+  const cNuevo = nN.code === 0 ? autoLeer(path.join(BASE, 'auto-cliente-nuevo', '2027-01-11'), 'config.json') : {};
+  ok(nN.code === 0 && cNuevo.cuentas.meta === '123' && cNuevo.cliente === 'Nuevo' && cNuevo.modo_automatico === true && !cNuevo._ayuda, 'AUTO-F1: con --meta, un cliente que nunca se corrió arranca desde el ejemplo con su cuenta');
   const prev = path.join(C, '2027-01-04'); fs.mkdirSync(prev); autoGrabar(prev, 'config.json', { cliente: 'Demo', modo: 'ecommerce', fecha_analisis: '2027-01-04', contexto: ['promo'], corrida_anterior: null, conjuntos_confirmados: true, conjuntos: { 101: { funcion: 'frio' } } });
   const n1 = correr('nueva-corrida.js', C, ['--automatico', '--fecha', '2027-01-11']);
   autoGrabar(prev, 'metricas.json', {});

@@ -94,14 +94,15 @@ Si ninguno de los dos lee la cuenta, la skill no inventa datos: le dice a la per
 
 ## Corrida programada (sin una persona al lado)
 
-Para una tarea programada que corre sola, por ejemplo los lunes a la mañana. Un cliente por corrida: los datos de Meta de una cuenta ya ocupan buena parte del contexto. Solo sirve en un cliente que ya tuvo una corrida a mano con los conjuntos confirmados.
+Para un agente que corre solo, por ejemplo los lunes a la mañana, en una o varias cuentas. Nadie confirma nada: la corrida sigue con lo que propone y lo marca.
 
-1. Preparar la carpeta: `node $S/nueva-corrida.js <carpeta-del-cliente> --automatico`. Toma la última corrida terminada, crea la de hoy con su `config.json`, `corrida_anterior` apuntando a esa y `"modo_automatico": true`, e imprime la ruta. Si sale con código 3, no hay corrida anterior confirmada: frenar.
-2. Seguir el Proceso desde el paso 2 sobre esa carpeta, sin preguntar nada. Lo que se pediría a la persona (contexto de la semana, fecha del último cambio de presupuesto) queda sin cargar y el informe lo avisa; no se asume.
-3. No confirmar conjuntos ni poner `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` ni `decision_manual`: en una corrida sin persona nunca corresponden.
-4. Miniaturas con `node $S/miniaturas.js <carpeta> --directo` (sin servidor local ni navegador). Informe con `node $S/render.js <carpeta>`; si la validación frena, corregir `narrativa.json` hasta que pase.
-5. Si algo frena (el conector no lee la cuenta, el control de totales no cierra después de volver a pedir el conjunto, falta una respuesta), escribir en `<carpeta>/NO-TERMINO.txt` en qué paso frenó y por qué, y terminar ahí. No se arma un informe con datos que no cierran.
-6. Al terminar, dejar en la carpeta el informe y `bitacora.txt`. No escribir en Asana, en Meta ni en ningún otro sistema: la persona que revisa el informe pega la bitácora en la tarea de Asana del cliente.
+1. **Un cliente por vez, cada uno en un subagente.** Los datos de Meta de una cuenta ocupan buena parte del contexto: el agente principal lanza un subagente por cliente, de a uno (nunca en paralelo: las consultas a Meta van de a una), y se queda solo con lo que cada uno devuelve.
+2. **Carpeta.** `node $S/nueva-corrida.js <carpeta-del-cliente> --automatico --meta <id de cuenta> --cliente "<nombre>"`. Si el cliente ya tiene una corrida anterior en esa carpeta, parte de ella; si no, arranca desde el ejemplo y `armar.js` propone la función de cada conjunto, marcada "sin confirmar".
+3. **Proceso** desde el paso 2, sin preguntar nada. Se saltean el paso 3 (creativos) y el 8 (miniaturas): el informe sale con el nombre de cada anuncio. Lo que se le pediría a la persona (contexto de la semana, fecha del último cambio de presupuesto) queda sin cargar y el informe lo avisa. GA4 se usa solo si la propiedad del cliente aparece clara en `get_account_summaries`; si no, se sigue sin GA4 y se avisa.
+4. **Nunca** se ponen `presupuesto_confirmado_por_persona`, `sin_cambios_en_7_dias_confirmado` ni `decision_manual`.
+5. **Si algo frena** (el conector no lee la cuenta, el control de totales no cierra después de volver a pedir el conjunto, falta una respuesta), ese cliente termina con el paso y el motivo, y el agente sigue con el siguiente. No se arma un informe con datos que no cierran.
+6. **Lo que devuelve cada cliente**, para el mensaje final del agente: estado de la cuenta en una línea, las acciones propuestas (qué, sobre qué anuncio o conjunto, por qué), los conjuntos sin confirmar y el texto entero de `bitacora.txt`. El informe HTML queda en la carpeta de la corrida.
+7. **No escribe** en Asana, Meta ni ningún otro sistema.
 
 ## Formato de salida
 

@@ -25,10 +25,6 @@ const cfg = JSON.parse(fs.readFileSync(cfgF, 'utf8'));
 // La función de cada conjunto se propone y se confirma acá, en config.json del cliente (por ID del conjunto), para todos los tipos juntos.
 const TIPOS = leerTipos(dir);
 // Modo automático: solo sobre un cliente que una persona ya confirmó al menos una vez. La primera corrida es con alguien al lado.
-if (cfg.modo_automatico === true && !cfg._tipo && !Object.keys(cfg.conjuntos || {}).length) {
-  console.error('Modo automático sin conjuntos confirmados: la primera corrida de un cliente se hace con una persona, que confirma la función de cada conjunto. Sacá "modo_automatico" o corré esta vez a mano.');
-  process.exit(3);
-}
 if (TIPOS) {
   let codigo = 0, propuestas = false;
   const antes = Object.fromEntries(Object.entries(cfg.conjuntos || {}).map(([id, c]) => [id, c.funcion]));
