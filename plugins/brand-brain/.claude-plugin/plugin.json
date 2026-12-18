@@ -1,0 +1,16 @@
+{
+  "name": "brand-brain",
+  "version": "0.1.1",
+  "description": "Construcción y mantenimiento de los documentos del Brand Brain de cada cliente. Incluye el manual de tono y voz de marca.",
+  "author": {
+    "name": "Muta Digital"
+  },
+  "keywords": [
+    "brand brain",
+    "base de marca",
+    "tono de voz",
+    "manual de voz",
+    "onboarding",
+    "branding"
+  ]
+}

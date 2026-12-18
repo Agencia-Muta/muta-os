@@ -8,6 +8,9 @@ Marketplace de skills de Claude Code de Muta Digital, para equipo y amigos.
 - **creacion-contenido** — redacción de contenido: guiones de video corto, fórmulas de copy, carruseles y laboratorio de hooks.
 - **metodologia-fv** — investigación de mercado (7 Maletas), psicología del consumidor y matriz de diversificación de ángulos. Basado en la metodología de Felipe Vergara.
 
+- **branding-muta** — informe de investigación de mercado de la categoría de un cliente o prospecto.
+- **brand-brain** — construcción y mantenimiento de los documentos del Brand Brain; incluye el manual de tono y voz de marca.
+
 - **docs-y-resumenes** — material crudo convertido en documentos ejecutables.
   - `resumen-reunion` — convierte la transcripción de una reunión en un resumen con párrafo de contexto, qué se discutió, qué se definió y los pendientes separados por lado. El mismo texto sirve para mandar por mail al cliente y para actualizar el estado del proyecto.
   - `muta-sop` — toma audios, transcripciones, notas sueltas o una explicación hablada y devuelve un SOP, QA, guía interna, guía para cliente o plantilla, con el paso a paso redactado para alguien que nunca hizo la tarea. Si lo que le contaron son varios procesos pegados (cambia el responsable, se estira más de 90 minutos, hay paso de manos), lo detecta y propone separarlos antes de escribir.
@@ -32,6 +35,8 @@ Los dos últimos se complementan: `metodologia-fv` define qué decir, `creacion-
 /plugin install creacion-contenido@muta-os
 /plugin install metodologia-fv@muta-os
 /plugin install meta-ads-muta@muta-os
+/plugin install branding-muta@muta-os
+/plugin install brand-brain@muta-os
 /plugin install claude-os@muta-os
 /plugin install docs-y-resumenes@muta-os
 /plugin install personajes-animados@muta-os

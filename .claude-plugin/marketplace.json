@@ -22,7 +22,12 @@
     {
       "name": "branding-muta",
       "source": "./plugins/branding-muta",
-      "description": "Proceso de branding: informe de investigacion de mercado de la categoria en la que juega un cliente o prospecto, y manual de tono y voz de la marca desde su material."
+      "description": "Proceso de branding de Muta Digital: informe de investigación de mercado de la categoría en la que juega un cliente o prospecto."
+    },
+    {
+      "name": "brand-brain",
+      "source": "./plugins/brand-brain",
+      "description": "Construcción y mantenimiento de los documentos del Brand Brain de cada cliente. Incluye el manual de tono y voz de marca."
     },
     {
       "name": "claude-os",
