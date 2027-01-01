@@ -47,12 +47,9 @@ Customize → Plugins → Agregar → Agregar marketplace → Add from a reposit
 
 ## Actualizaciones
 
-El auto-update viene **desactivado por default**. Para activarlo: Customize → Plugins →
-Marketplaces → elegir `muta-os` → "Enable auto-update".
+Se actualizan solos si el marketplace está agregado como `https://github.com/Agencia-Muta/muta-os` y tiene prendida la opción **Sincronizar automáticamente** (Personalizar → Plugins → `···` del marketplace). Para forzarlo, en ese mismo menú: **Buscar actualizaciones**.
 
-- Con auto-update activado: se chequea al iniciar sesión (delay random de hasta 10 min),
-  se actualiza en background y pide correr `/reload-plugins`.
-- Sin auto-update: correr `/plugin marketplace update muta-os` a mano cuando se avise de un cambio.
+Los cambios se publican con un pull request mergeado a `main`: un push directo no actualiza los plugins en la cuenta de Claude.
 
 ## Atribución
 
